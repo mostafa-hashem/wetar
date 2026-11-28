@@ -11,7 +11,11 @@ import 'package:wetar/core/database/wetar_database.dart';
 import 'package:wetar/core/di/service_locator.dart';
 import 'package:wetar/core/platform/platform_interfaces.dart';
 import 'package:wetar/core/storage/cache_manager.dart';
+import 'package:wetar/core/utils/numeral_formatter.dart';
 import 'package:wetar/core/widgets/wetar_brand_logo.dart';
+import 'package:wetar/core/widgets/wetar_playing_bars_indicator.dart';
+import 'package:wetar/features/library/domain/library_models.dart';
+import 'package:wetar/features/library/presentation/widgets/track_list_tile.dart';
 import 'package:wetar/features/personalization/domain/appearance_settings.dart';
 import 'package:wetar/features/personalization/domain/built_in_wallpapers.dart';
 import 'package:wetar/features/personalization/presentation/bloc/personalization_cubit.dart';
@@ -339,6 +343,88 @@ void main() {
         find.byKey(const ValueKey<String>('wetar_bg_layer')),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('WetarTokens.accentInk maintains high WCAG contrast for dark accents in Dark mode', () {
+    for (final look in BuiltInLooks.all) {
+      for (final mode in const <WetarThemeMode>[
+        WetarThemeMode.dark,
+        WetarThemeMode.light,
+        WetarThemeMode.amoled,
+      ]) {
+        final tokens = WetarTokenResolver.resolveTokens(
+          look.settings.copyWith(themeMode: mode),
+          platformBrightness: Brightness.dark,
+          systemDisableAnimations: false,
+          isArabicLocale: false,
+        );
+        final l1 = tokens.accentInk.computeLuminance();
+        final l2 = tokens.surface.computeLuminance();
+        final ratio = (l1 > l2 ? l1 : l2) + 0.05;
+        final dark = (l1 > l2 ? l2 : l1) + 0.05;
+        expect(ratio / dark, greaterThanOrEqualTo(4.4));
+      }
+    }
+  });
+
+  testWidgets(
+    'TrackListTile displays WetarPlayingBarsIndicator when current track is loaded or playing',
+    (tester) async {
+      const track = WetarTrack(
+        stableKey: '/music/active.mp3',
+        folderId: 1,
+        uri: 'file:///music/active.mp3',
+        filePath: '/music/active.mp3',
+        folderPath: '/music',
+        title: 'Active Track',
+        artist: 'Artist',
+        album: 'Album',
+        albumArtist: 'Artist',
+        genre: 'Other',
+        year: 2024,
+        trackNumber: 1,
+        discNumber: 1,
+        durationMs: 120000,
+        bitrateKbps: 320,
+        sampleRateHz: 44100,
+        channels: 2,
+        sizeBytes: 4000000,
+        mimeType: 'audio/mpeg',
+        dateModifiedSec: 1000,
+        dateAddedSec: 1000,
+      );
+      final theme = WetarTokenResolver.buildThemeData(
+        const AppearanceSettings(),
+        platformBrightness: Brightness.dark,
+        systemDisableAnimations: false,
+        isArabicLocale: false,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          theme: theme,
+          home: Scaffold(
+            body: TrackListTile(
+              track: track,
+              isPlayingTrack: true,
+              isActivelyPlaying: true,
+              showArtwork: true,
+              numeralStyle: NumeralStyle.western,
+              thumbnailCache: null,
+              onTap: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byType(WetarPlayingBarsIndicator), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
   );

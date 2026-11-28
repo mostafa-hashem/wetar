@@ -200,23 +200,41 @@ class _SearchScreenState extends State<SearchScreen> {
                                     state.tracks.isNotEmpty) ...<Widget>[
                                   _SectionHeader(title: l10n.tabSongs),
                                   for (var i = 0; i < state.tracks.length; i++)
-                                    TrackListTile(
-                                      track: state.tracks[i],
-                                      isPlayingTrack: false,
-                                      showArtwork: true,
-                                      numeralStyle: settings.numeralStyle,
-                                      thumbnailCache: thumbCache,
-                                      onTap: () {
-                                        _searchCubit.commitRecentSearch(
-                                          state.query,
+                                    Builder(
+                                      builder: (trackCtx) {
+                                        final activeKey = trackCtx.select(
+                                          (PlayerCubit c) =>
+                                              c.state.currentTrack?.stableKey,
                                         );
-                                        context.read<PlayerCubit>().playTracks(
-                                          state.tracks,
-                                          index: i,
+                                        final isPlaying = trackCtx.select(
+                                          (PlayerCubit c) => c.state.isPlaying,
+                                        );
+                                        return TrackListTile(
+                                          track: state.tracks[i],
+                                          isPlayingTrack:
+                                              state.tracks[i].stableKey ==
+                                              activeKey,
+                                          isActivelyPlaying: isPlaying,
+                                          showArtwork: true,
+                                          numeralStyle: settings.numeralStyle,
+                                          thumbnailCache: thumbCache,
+                                          onTap: () {
+                                            _searchCubit.commitRecentSearch(
+                                              state.query,
+                                            );
+                                            context
+                                                .read<PlayerCubit>()
+                                                .playTracks(
+                                                  state.tracks,
+                                                  index: i,
+                                                );
+                                          },
+                                          onMorePressed: () =>
+                                              widget.onOpenTrackDetails(
+                                                state.tracks[i],
+                                              ),
                                         );
                                       },
-                                      onMorePressed: () => widget
-                                          .onOpenTrackDetails(state.tracks[i]),
                                     ),
                                 ],
                               ],
@@ -251,7 +269,7 @@ class _SectionHeader extends StatelessWidget {
       child: Text(
         title,
         style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: tokens.accentPrimary),
+            ?.copyWith(color: tokens.accentInk, fontWeight: FontWeight.w700),
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:wetar/core/di/service_locator.dart';
 import 'package:wetar/core/utils/numeral_formatter.dart';
 import 'package:wetar/core/widgets/wetar_artwork_image.dart';
 import 'package:wetar/core/widgets/wetar_brand_logo.dart';
+import 'package:wetar/core/widgets/wetar_playing_bars_indicator.dart';
 import 'package:wetar/core/widgets/wetar_responsive.dart';
 import 'package:wetar/features/library/domain/library_models.dart';
 import 'package:wetar/features/library/presentation/bloc/library_cubit.dart';
@@ -558,6 +559,8 @@ class HomeScreen extends StatelessWidget {
                     SizedBox(width: tokens.spacingMd),
                 itemBuilder: (context, idx) {
                   final track = recent[idx];
+                  final isCurrent =
+                      track.stableKey == playerState.currentTrack?.stableKey;
                   return SizedBox(
                     width: 120,
                     child: InkWell(
@@ -569,20 +572,54 @@ class HomeScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          WetarArtworkImage(
-                            cacheKey: track.albumKey,
-                            size: 120,
-                            artworkUri: track.artworkUri,
-                            filePath: track.filePath,
-                            customArtPath: track.customArtPath,
-                            thumbnailCache: thumbCache,
+                          Stack(
+                            children: <Widget>[
+                              WetarArtworkImage(
+                                cacheKey: track.albumKey,
+                                size: 120,
+                                artworkUri: track.artworkUri,
+                                filePath: track.filePath,
+                                customArtPath: track.customArtPath,
+                                thumbnailCache: thumbCache,
+                              ),
+                              if (isCurrent)
+                                Positioned(
+                                  right: 8,
+                                  bottom: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.65,
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        tokens.radiusPill,
+                                      ),
+                                      border: Border.all(
+                                        color: tokens.accentInk,
+                                      ),
+                                    ),
+                                    child: WetarPlayingBarsIndicator(
+                                      isPlaying: playerState.isPlaying,
+                                      color: tokens.accentInk,
+                                      size: 13,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           SizedBox(height: tokens.spacingXs),
                           Text(
                             track.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: isCurrent ? tokens.accentInk : null,
+                                  fontWeight: isCurrent
+                                      ? FontWeight.w700
+                                      : null,
+                                ),
                           ),
                           Text(
                             track.resolvedArtist(l10n.libraryUnknownArtist),

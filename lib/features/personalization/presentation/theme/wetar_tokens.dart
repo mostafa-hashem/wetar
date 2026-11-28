@@ -72,6 +72,45 @@ class WetarTokens extends ThemeExtension<WetarTokens> {
   final List<String> fontFallbacks;
   final double iconScale;
 
+  /// Contrast-safe accent color guaranteed readable on cards, buttons, and headings
+  /// regardless of wallpaper luminance or dark/light mode.
+  Color get accentInk {
+    var hsl = HSLColor.fromColor(accentPrimary);
+    final bgLum = surface.computeLuminance();
+    if (isDark) {
+      if (accentPrimary.computeLuminance() < 0.24 || hsl.lightness < 0.58) {
+        hsl = hsl.withLightness(hsl.lightness.clamp(0.58, 0.72));
+      }
+      final candidate = hsl.toColor();
+      if (_contrastRatio(candidate, surface) >= 4.5) return candidate;
+      return Color.lerp(candidate, const Color(0xFFFFFFFF), 0.35)!;
+    } else {
+      if (bgLum > 0.5 && hsl.lightness > 0.42) {
+        hsl = hsl.withLightness(hsl.lightness.clamp(0.24, 0.42));
+      }
+      final candidate = hsl.toColor();
+      if (_contrastRatio(candidate, surface) >= 4.5) return candidate;
+      return Color.lerp(candidate, const Color(0xFF1A1410), 0.35)!;
+    }
+  }
+
+  /// High-contrast label/icon color for filled buttons & solid accent surfaces.
+  Color get onAccentPrimary {
+    final whiteContrast = _contrastRatio(Colors.white, accentPrimary);
+    final darkContrast = _contrastRatio(const Color(0xFF14100C), accentPrimary);
+    return whiteContrast >= darkContrast
+        ? Colors.white
+        : const Color(0xFF14100C);
+  }
+
+  static double _contrastRatio(Color a, Color b) {
+    final l1 = a.computeLuminance();
+    final l2 = b.computeLuminance();
+    final lighter = l1 > l2 ? l1 : l2;
+    final darker = l1 > l2 ? l2 : l1;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
   @override
   WetarTokens copyWith({
     bool? isDark,
@@ -399,18 +438,20 @@ class WetarTokenResolver {
     );
 
     final brightness = tokens.isDark ? Brightness.dark : Brightness.light;
-    final onPrimary =
-        ThemeData.estimateBrightnessForColor(tokens.accentPrimary) ==
+    final onPrimary = tokens.onAccentPrimary;
+    final readableAccent = tokens.accentInk;
+    final onSecondary =
+        ThemeData.estimateBrightnessForColor(tokens.accentSecondary) ==
             Brightness.dark
         ? Colors.white
-        : Colors.black;
+        : const Color(0xFF14100C);
 
     final colorScheme = ColorScheme(
       brightness: brightness,
       primary: tokens.accentPrimary,
       onPrimary: onPrimary,
       secondary: tokens.accentSecondary,
-      onSecondary: onPrimary,
+      onSecondary: onSecondary,
       error: tokens.danger,
       onError: Colors.white,
       surface: tokens.surface,
@@ -459,6 +500,12 @@ class WetarTokenResolver {
     );
 
     final isWholeAppBg = settings.backgroundScope == BackgroundScope.wholeApp;
+    final hasImageBackdrop =
+        settings.backgroundMode != BackgroundMode.solidColor && isWholeAppBg;
+    final frostedButtonBg = tokens.surfaceElevated.withValues(
+      alpha: hasImageBackdrop ? 0.88 : 0.78,
+    );
+    final outlinedFg = Color.lerp(tokens.inkPrimary, readableAccent, 0.34)!;
 
     return ThemeData(
       useMaterial3: true,
@@ -471,9 +518,60 @@ class WetarTokenResolver {
       fontFamilyFallback: tokens.fontFallbacks,
       textTheme: textTheme,
       dividerColor: tokens.borderSubtle,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: _WetarTransparentPageTransitionsBuilder(),
+          TargetPlatform.iOS: _WetarTransparentPageTransitionsBuilder(),
+          TargetPlatform.macOS: _WetarTransparentPageTransitionsBuilder(),
+          TargetPlatform.linux: _WetarTransparentPageTransitionsBuilder(),
+          TargetPlatform.windows: _WetarTransparentPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _WetarTransparentPageTransitionsBuilder(),
+        },
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: tokens.accentPrimary,
+          foregroundColor: onPrimary,
+          elevation: hasImageBackdrop ? 2 : 0,
+          shadowColor: Colors.black45,
+          shape: const StadiumBorder(),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: frostedButtonBg,
+          foregroundColor: outlinedFg,
+          side: BorderSide(
+            color: readableAccent.withValues(alpha: 0.75),
+            width: 1.35,
+          ),
+          shape: const StadiumBorder(),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: readableAccent,
+          backgroundColor: hasImageBackdrop
+              ? tokens.surfaceElevated.withValues(alpha: 0.56)
+              : Colors.transparent,
+          shape: const StadiumBorder(),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: frostedButtonBg,
+        selectedColor: Color.alphaBlend(
+          tokens.accentPrimary.withValues(alpha: 0.24),
+          tokens.surfaceElevated,
+        ),
+        side: BorderSide(color: readableAccent.withValues(alpha: 0.42)),
+        labelStyle: textTheme.labelLarge?.copyWith(color: tokens.inkPrimary),
+        shape: StadiumBorder(
+          side: BorderSide(color: readableAccent.withValues(alpha: 0.42)),
+        ),
+      ),
       cardTheme: CardThemeData(
         color: isWholeAppBg
-            ? tokens.surface.withValues(alpha: 0.78)
+            ? tokens.surface.withValues(alpha: 0.80)
             : tokens.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -504,13 +602,43 @@ class WetarTokenResolver {
           final isSelected = states.contains(WidgetState.selected);
           return textTheme.labelSmall?.copyWith(
             fontSize: 12 * settings.fontScale.clamp(0.85, 1.15),
-            color: isSelected ? tokens.accentPrimary : tokens.inkMuted,
+            color: isSelected ? readableAccent : tokens.inkMuted,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
             overflow: TextOverflow.ellipsis,
           );
         }),
       ),
       extensions: <ThemeExtension<dynamic>>[tokens],
+    );
+  }
+}
+
+/// Lightweight transparent fade + gentle slide page transition that avoids
+/// Android's ZoomPageTransitionsBuilder opaque surface snapshot/scrim so
+/// whole-app wallpapers stay seamlessly visible across route pushes and pops.
+class _WetarTransparentPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _WetarTransparentPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    final slide = Tween<Offset>(
+      begin: const Offset(0.035, 0),
+      end: Offset.zero,
+    ).animate(curved);
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(position: slide, child: child),
     );
   }
 }

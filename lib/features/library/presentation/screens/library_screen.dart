@@ -7,6 +7,7 @@ import 'package:wetar/core/utils/arabic_normalizer.dart';
 import 'package:wetar/core/utils/numeral_formatter.dart';
 import 'package:wetar/core/widgets/wetar_artwork_image.dart';
 import 'package:wetar/core/widgets/wetar_feedback.dart';
+import 'package:wetar/core/widgets/wetar_playing_bars_indicator.dart';
 import 'package:wetar/core/widgets/wetar_responsive.dart';
 import 'package:wetar/features/library/data/library_repository.dart';
 import 'package:wetar/features/library/domain/library_models.dart';
@@ -605,21 +606,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
           body: SafeArea(
             top: false,
-            child: ListView.builder(
-              padding: EdgeInsets.only(bottom: tokens.spacingLg),
-              itemExtent: effectiveExtent,
-              itemCount: tracks.length,
-              itemBuilder: (ctx, i) {
-                final track = tracks[i];
-                return TrackListTile(
-                  track: track,
-                  isPlayingTrack: false,
-                  showArtwork: appearance.showArtworkInLists,
-                  numeralStyle: numerals,
-                  thumbnailCache: thumbCache,
-                  onTap: () =>
-                      context.read<PlayerCubit>().playTracks(tracks, index: i),
-                  onMorePressed: () => _showTrackActionsSheet(ctx, track),
+            child: Builder(
+              builder: (listCtx) {
+                final currentKey = listCtx.select(
+                  (PlayerCubit c) => c.state.currentTrack?.stableKey,
+                );
+                final isPlaying = listCtx.select(
+                  (PlayerCubit c) => c.state.isPlaying,
+                );
+                return ListView.builder(
+                  padding: EdgeInsets.only(bottom: tokens.spacingLg),
+                  itemExtent: effectiveExtent,
+                  itemCount: tracks.length,
+                  itemBuilder: (ctx, i) {
+                    final track = tracks[i];
+                    return TrackListTile(
+                      track: track,
+                      isPlayingTrack: track.stableKey == currentKey,
+                      isActivelyPlaying: isPlaying,
+                      showArtwork: appearance.showArtworkInLists,
+                      numeralStyle: numerals,
+                      thumbnailCache: thumbCache,
+                      onTap: () => context.read<PlayerCubit>().playTracks(
+                        tracks,
+                        index: i,
+                      ),
+                      onMorePressed: () => _showTrackActionsSheet(ctx, track),
+                    );
+                  },
                 );
               },
             ),
@@ -706,6 +720,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 itemCount: tracks.length,
                 itemBuilder: (context, index) {
                   final track = tracks[index];
+                  final isCurrent = track.stableKey == currentTrackKey;
+                  final isPlaying = context.select(
+                    (PlayerCubit c) => c.state.isPlaying,
+                  );
                   return InkWell(
                     borderRadius: BorderRadius.circular(tokens.radiusCard),
                     onTap: () => context.read<PlayerCubit>().playTracks(
@@ -720,13 +738,41 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       children: <Widget>[
                         Expanded(
                           child: LayoutBuilder(
-                            builder: (context, box) => WetarArtworkImage(
-                              cacheKey: track.albumKey,
-                              size: box.maxWidth,
-                              artworkUri: track.artworkUri,
-                              filePath: track.filePath,
-                              customArtPath: track.customArtPath,
-                              thumbnailCache: thumbCache,
+                            builder: (context, box) => Stack(
+                              children: <Widget>[
+                                WetarArtworkImage(
+                                  cacheKey: track.albumKey,
+                                  size: box.maxWidth,
+                                  artworkUri: track.artworkUri,
+                                  filePath: track.filePath,
+                                  customArtPath: track.customArtPath,
+                                  thumbnailCache: thumbCache,
+                                ),
+                                if (isCurrent)
+                                  Positioned(
+                                    right: 8,
+                                    bottom: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(6),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.65,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          tokens.radiusPill,
+                                        ),
+                                        border: Border.all(
+                                          color: tokens.accentInk,
+                                        ),
+                                      ),
+                                      child: WetarPlayingBarsIndicator(
+                                        isPlaying: isPlaying,
+                                        color: tokens.accentInk,
+                                        size: 14,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -737,9 +783,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
-                                color: track.stableKey == currentTrackKey
-                                    ? tokens.accentPrimary
-                                    : null,
+                                color: isCurrent ? tokens.accentInk : null,
+                                fontWeight: isCurrent ? FontWeight.w700 : null,
                               ),
                         ),
                         Text(
@@ -776,10 +821,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
         itemCount: tracks.length,
         itemBuilder: (context, index) {
           final track = tracks[index];
+          final isPlaying = context.select(
+            (PlayerCubit c) => c.state.isPlaying,
+          );
           return TrackListTile(
             key: ValueKey<String>(track.stableKey),
             track: track,
             isPlayingTrack: track.stableKey == currentTrackKey,
+            isActivelyPlaying: isPlaying,
             showArtwork: appearance.showArtworkInLists,
             numeralStyle: numerals,
             thumbnailCache: thumbCache,

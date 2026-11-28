@@ -6,6 +6,7 @@ import 'package:wetar/core/di/service_locator.dart';
 import 'package:wetar/core/utils/numeral_formatter.dart';
 import 'package:wetar/core/widgets/wetar_artwork_image.dart';
 import 'package:wetar/core/widgets/wetar_feedback.dart';
+import 'package:wetar/core/widgets/wetar_playing_bars_indicator.dart';
 import 'package:wetar/features/library/domain/library_models.dart';
 import 'package:wetar/features/personalization/presentation/theme/wetar_tokens.dart';
 import 'package:wetar/features/player/presentation/bloc/player_cubit.dart';
@@ -96,7 +97,9 @@ class QueuePanel extends StatelessWidget {
 
     return BlocBuilder<PlayerCubit, PlayerStateSnapshot>(
       buildWhen: (p, c) =>
-          p.queue != c.queue || p.currentIndex != c.currentIndex,
+          p.queue != c.queue ||
+          p.currentIndex != c.currentIndex ||
+          p.isPlaying != c.isPlaying,
       builder: (context, state) {
         return Column(
           children: <Widget>[
@@ -174,16 +177,41 @@ class QueuePanel extends StatelessWidget {
                             );
                           },
                           child: Material(
-                            color: Colors.transparent,
+                            color: active
+                                ? tokens.accentPrimary.withValues(alpha: 0.14)
+                                : Colors.transparent,
                             child: ListTile(
-                              leading: WetarArtworkImage(
-                                cacheKey: track.albumKey,
-                                size: 42,
-                                artworkUri: track.artworkUri,
-                                filePath: track.filePath,
-                                customArtPath: track.customArtPath,
-                                thumbnailCache: thumbCache,
-                                decodeSizePx: 128,
+                              leading: Stack(
+                                alignment: Alignment.center,
+                                children: <Widget>[
+                                  WetarArtworkImage(
+                                    cacheKey: track.albumKey,
+                                    size: 42,
+                                    artworkUri: track.artworkUri,
+                                    filePath: track.filePath,
+                                    customArtPath: track.customArtPath,
+                                    thumbnailCache: thumbCache,
+                                    decodeSizePx: 128,
+                                  ),
+                                  if (active)
+                                    Container(
+                                      width: 42,
+                                      height: 42,
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.50,
+                                        ),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Center(
+                                        child: WetarPlayingBarsIndicator(
+                                          isPlaying: state.isPlaying,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                               title: Text(
                                 track.title,
@@ -191,7 +219,7 @@ class QueuePanel extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: active
-                                      ? tokens.accentPrimary
+                                      ? tokens.accentInk
                                       : tokens.inkPrimary,
                                   fontWeight: active
                                       ? FontWeight.w700
@@ -203,12 +231,28 @@ class QueuePanel extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              trailing: ReorderableDragStartListener(
-                                index: i,
-                                child: const Padding(
-                                  padding: EdgeInsets.all(8),
-                                  child: Icon(Icons.drag_handle_rounded),
-                                ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  if (active)
+                                    Padding(
+                                      padding: const EdgeInsetsDirectional.only(
+                                        end: 4,
+                                      ),
+                                      child: WetarPlayingBarsIndicator(
+                                        isPlaying: state.isPlaying,
+                                        color: tokens.accentInk,
+                                        size: 14,
+                                      ),
+                                    ),
+                                  ReorderableDragStartListener(
+                                    index: i,
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(8),
+                                      child: Icon(Icons.drag_handle_rounded),
+                                    ),
+                                  ),
+                                ],
                               ),
                               onTap: () => context
                                   .read<PlayerCubit>()

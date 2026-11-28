@@ -138,8 +138,10 @@ class PlaylistsScreen extends StatelessWidget {
               SizedBox(height: tokens.spacingLg),
               Text(
                 l10n.playlistsSmartTitle,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: tokens.accentPrimary),
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: tokens.accentInk,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               SizedBox(height: tokens.spacingSm),
               for (final item in smartItems)
@@ -174,8 +176,10 @@ class PlaylistsScreen extends StatelessWidget {
               SizedBox(height: tokens.spacingLg),
               Text(
                 l10n.playlistsUserTitle,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: tokens.accentPrimary),
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: tokens.accentInk,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               SizedBox(height: tokens.spacingSm),
               if (state.playlists.isEmpty)
@@ -456,6 +460,10 @@ class _PlaylistTracksViewState extends State<_PlaylistTracksView> {
     final l10n = AppLocalizations.of(context);
     final tokens = context.wetarTokens;
     final numerals = context.select((SettingsCubit c) => c.state.numeralStyle);
+    final currentTrackKey = context.select(
+      (PlayerCubit c) => c.state.currentTrack?.stableKey,
+    );
+    final isPlaying = context.select((PlayerCubit c) => c.state.isPlaying);
     final thumbCache = sl<ThumbnailPathCache>();
     final textScale = MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
     final effectiveExtent = textScale > 1.2
@@ -489,7 +497,8 @@ class _PlaylistTracksViewState extends State<_PlaylistTracksView> {
                 itemCount: _tracks.length,
                 itemBuilder: (ctx, i) => TrackListTile(
                   track: _tracks[i],
-                  isPlayingTrack: false,
+                  isPlayingTrack: _tracks[i].stableKey == currentTrackKey,
+                  isActivelyPlaying: isPlaying,
                   showArtwork: true,
                   numeralStyle: numerals,
                   thumbnailCache: thumbCache,
@@ -533,7 +542,8 @@ class _PlaylistTracksViewState extends State<_PlaylistTracksView> {
                       color: Colors.transparent,
                       child: TrackListTile(
                         track: t,
-                        isPlayingTrack: false,
+                        isPlayingTrack: t.stableKey == currentTrackKey,
+                        isActivelyPlaying: isPlaying,
                         showArtwork: true,
                         numeralStyle: numerals,
                         thumbnailCache: thumbCache,

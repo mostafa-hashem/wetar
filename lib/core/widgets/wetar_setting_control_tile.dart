@@ -156,11 +156,18 @@ class WetarOptionChips<T> extends StatelessWidget {
       runSpacing: tokens.spacingSm,
       children: options.map((item) {
         final selected = item.value == selectedValue;
-        final fgColor = selected ? tokens.accentPrimary : tokens.inkPrimary;
+        final accentInk = tokens.accentInk;
+        final fgColor = selected
+            ? Color.lerp(tokens.inkPrimary, accentInk, 0.55)!
+            : tokens.inkPrimary;
+        final bgColor = selected
+            ? Color.alphaBlend(
+                tokens.accentPrimary.withValues(alpha: 0.24),
+                tokens.surfaceElevated.withValues(alpha: 0.92),
+              )
+            : tokens.surfaceElevated.withValues(alpha: 0.84);
         return Material(
-          color: selected
-              ? tokens.accentPrimary.withValues(alpha: 0.16)
-              : tokens.surface,
+          color: bgColor,
           borderRadius: BorderRadius.circular(tokens.radiusCard * 0.85),
           child: InkWell(
             borderRadius: BorderRadius.circular(tokens.radiusCard * 0.85),
@@ -173,7 +180,9 @@ class WetarOptionChips<T> extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(tokens.radiusCard * 0.85),
                 border: Border.all(
-                  color: selected ? tokens.accentPrimary : tokens.borderSubtle,
+                  color: selected
+                      ? accentInk.withValues(alpha: 0.88)
+                      : tokens.borderSubtle.withValues(alpha: 0.9),
                   width: selected ? 1.5 : 1.0,
                 ),
               ),

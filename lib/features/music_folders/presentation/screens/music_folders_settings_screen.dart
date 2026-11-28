@@ -710,6 +710,7 @@ class _FolderTracksScreen extends StatelessWidget {
     final currentTrackKey = context.select(
       (PlayerCubit c) => c.state.currentTrack?.stableKey,
     );
+    final isPlaying = context.select((PlayerCubit c) => c.state.isPlaying);
     final tracks = context.select(
       (LibraryCubit c) =>
           c.state.sortedTracks.where((t) => t.folderId == folder.id).toList(),
@@ -780,6 +781,7 @@ class _FolderTracksScreen extends StatelessWidget {
                     key: ValueKey<String>(track.stableKey),
                     track: track,
                     isPlayingTrack: track.stableKey == currentTrackKey,
+                    isActivelyPlaying: isPlaying,
                     showArtwork: showArt,
                     numeralStyle: numerals,
                     thumbnailCache: thumbCache,
