@@ -34,6 +34,7 @@ class _BackupStatsDiagnosticsScreenState
   CacheStats? _cacheStats;
   String _logs = '';
   bool _ignoringBattery = true;
+  bool _restoring = false;
 
   @override
   void initState() {
@@ -52,6 +53,38 @@ class _BackupStatsDiagnosticsScreenState
         _logs = logText;
         _ignoringBattery = batteryOk;
       });
+    }
+  }
+
+  Future<void> _restoreBackup() async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _restoring = true);
+    try {
+      final path = await sl<FolderPickerService>().pickFile(
+        mimeTypes: const ['application/json', '*/*'],
+      );
+      if (path == null || !mounted) return;
+      final raw = await File(path).readAsString();
+      final result = await sl<BackupService>().restoreFromJson(raw);
+      if (!mounted) return;
+      if (result == null) {
+        WetarFeedback.showError(context, l10n.backupInvalid);
+        return;
+      }
+      final folders = context.read<MusicFoldersCubit>();
+      WetarFeedback.showSuccess(
+        context,
+        result.foldersToReselect > 0
+            ? l10n.backupReselectFolders
+            : l10n.backupRestored,
+      );
+      await folders.initAndReconcile();
+    } on FileSystemException {
+      if (mounted) WetarFeedback.showError(context, l10n.backupInvalid);
+    } on FormatException {
+      if (mounted) WetarFeedback.showError(context, l10n.backupInvalid);
+    } finally {
+      if (mounted) setState(() => _restoring = false);
     }
   }
 
@@ -109,22 +142,8 @@ class _BackupStatsDiagnosticsScreenState
               ListTile(
                 leading: const Icon(Icons.download_for_offline_outlined),
                 title: Text(l10n.backupImportJson),
-                onTap: () async {
-                  final path = await sl<FolderPickerService>().pickFile(
-                    mimeTypes: const <String>['application/json', '*/*'],
-                  );
-                  if (path == null) return;
-                  final raw = await File(path).readAsString();
-                  final ok = await sl<BackupService>().importFromJson(raw);
-                  if (context.mounted) {
-                    if (ok) {
-                      WetarFeedback.showSuccess(context, l10n.backupRestored);
-                      await context.read<MusicFoldersCubit>().rescanAll();
-                    } else {
-                      WetarFeedback.showError(context, l10n.backupInvalid);
-                    }
-                  }
-                },
+                subtitle: Text(l10n.backupMediaScope),
+                onTap: _restoring ? null : _restoreBackup,
               ),
               const Divider(),
               ListTile(

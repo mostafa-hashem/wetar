@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wetar/core/app/wetar_app.dart';
 import 'package:wetar/core/di/service_locator.dart';
 import 'package:wetar/core/logging/app_logger.dart';
+import 'package:wetar/features/music_folders/data/music_folders_repository.dart';
 import 'package:wetar/features/music_folders/presentation/bloc/music_folders_cubit.dart';
 import 'package:wetar/features/player/data/wetar_audio_handler.dart';
 
@@ -17,7 +18,7 @@ Future<void> bootstrapWetarApp() async {
       await initServiceLocator();
       runApp(const WetarApp());
 
-      unawaited(sl<WetarAudioHandler>().restorePersistedQueue());
+      unawaited(_restoreQueueAfterFolderAccess());
       unawaited(sl<MusicFoldersCubit>().initAndReconcile());
     },
     (Object error, StackTrace stack) {
@@ -29,4 +30,9 @@ Future<void> bootstrapWetarApp() async {
       );
     },
   );
+}
+
+Future<void> _restoreQueueAfterFolderAccess() async {
+  await sl<MusicFoldersRepository>().resolveSelectedBookmarks();
+  await sl<WetarAudioHandler>().restorePersistedQueue();
 }

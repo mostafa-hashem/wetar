@@ -85,9 +85,9 @@ class MusicFoldersCubit extends Cubit<MusicFoldersState> {
   Future<void> initAndReconcile() async {
     final perms = await _systemService.checkPermissions();
     emit(state.copyWith(permissions: perms));
-    if (perms.audioGranted) {
-      await _repo.reconcileAllSelectedFolders();
-    }
+    await _repo.reconcileAllSelectedFolders(
+      includeMediaStore: perms.audioGranted,
+    );
   }
 
   Future<WetarPermissionsStatus> requestPermissions({
@@ -172,7 +172,7 @@ class MusicFoldersCubit extends Cubit<MusicFoldersState> {
   Future<void> rescanFolder(int folderId) =>
       _repo.scanFoldersByIds(<int>[folderId]);
 
-  Future<void> rescanAll() => _repo.reconcileAllSelectedFolders();
+  Future<void> rescanAll() => initAndReconcile();
 
   void cancelScan() => _repo.cancelCurrentScan();
 

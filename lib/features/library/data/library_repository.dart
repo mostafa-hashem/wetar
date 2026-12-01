@@ -89,6 +89,23 @@ class LibraryRepository {
     List<String> stableKeys,
   ) async {
     if (stableKeys.isEmpty) return const <WetarTrack>[];
+    final keys = stableKeys.toSet().toList();
+    final rows = <QueryRow>[];
+    for (var start = 0; start < keys.length; start += 400) {
+      final chunk = keys.sublist(start, (start + 400).clamp(0, keys.length));
+      rows.addAll(await _findTrackRows(chunk));
+    }
+    final byKey = <String, WetarTrack>{
+      for (final row in rows)
+        row.read<String>('stable_key'): _mapRowToTrack(row),
+    };
+    return <WetarTrack>[
+      for (final k in stableKeys)
+        if (byKey[k] != null) byKey[k]!,
+    ];
+  }
+
+  Future<List<QueryRow>> _findTrackRows(List<String> stableKeys) {
     final placeholders = List<String>.filled(stableKeys.length, '?').join(',');
     final sql =
         '''
@@ -106,7 +123,7 @@ class LibraryRepository {
       WHERE sf.is_available = 1
         AND t.stable_key IN ($placeholders)
     ''';
-    final rows = await _db
+    return _db
         .customSelect(
           sql,
           variables: stableKeys.map(Variable.withString).toList(),
@@ -117,14 +134,6 @@ class LibraryRepository {
           },
         )
         .get();
-    final byKey = <String, WetarTrack>{
-      for (final row in rows)
-        row.read<String>('stable_key'): _mapRowToTrack(row),
-    };
-    return <WetarTrack>[
-      for (final k in stableKeys)
-        if (byKey[k] != null) byKey[k]!,
-    ];
   }
 
   Future<List<WetarTrack>> searchTracks(

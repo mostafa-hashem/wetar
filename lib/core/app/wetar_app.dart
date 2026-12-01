@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wetar/core/capabilities/platform_capabilities.dart';
 import 'package:wetar/core/di/service_locator.dart';
+import 'package:wetar/core/logging/app_logger.dart';
 import 'package:wetar/core/router/wetar_app_shell.dart';
 import 'package:wetar/core/widgets/wetar_feedback.dart';
 import 'package:wetar/features/equalizer/presentation/bloc/equalizer_cubit.dart';
@@ -35,14 +36,36 @@ class WetarApp extends StatefulWidget {
 class _WetarAppState extends State<WetarApp> {
   late final AppLifecycleListener _lifecycleListener;
   bool _isUiVisible = true;
+  bool _refreshFoldersOnResume = false;
 
   @override
   void initState() {
     super.initState();
     _lifecycleListener = AppLifecycleListener(
       onShow: () => _setUiVisible(true),
-      onResume: () => _setUiVisible(true),
-      onHide: () => _setUiVisible(false),
+      onResume: () {
+        _setUiVisible(true);
+        if (_refreshFoldersOnResume) {
+          _refreshFoldersOnResume = false;
+          unawaited(
+            sl<MusicFoldersCubit>().initAndReconcile().catchError((
+              Object error,
+              StackTrace stack,
+            ) {
+              AppLogger.error(
+                'MusicFolders',
+                'Foreground rescan failed',
+                errorObj: error,
+                stackTrace: stack,
+              );
+            }),
+          );
+        }
+      },
+      onHide: () {
+        _refreshFoldersOnResume = true;
+        _setUiVisible(false);
+      },
       onPause: () => _setUiVisible(false),
     );
   }

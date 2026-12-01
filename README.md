@@ -54,9 +54,9 @@ Wetar puts **your local files** and **your personal taste** first. It scans only
 
 | Platform | Min Version | Folder Access & Scanning | Background & OS Integration | Native EQ | Measured Release Output |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Android** | SDK 24 (Target 36) | MediaStore + SAF + JNI helpers | `MediaPlayback` foreground service, Home Widget, Open-With, Shortcuts | Yes (`AudioEffect` pipeline) | `12.3 MB` (`arm64-v8a` split APK) |
-| **macOS** | macOS 12.0+ | `NSOpenPanel` + security bookmarks + FSEvents + isolate scanner | Sidebar desktop UI, Menu Bar, Shortcuts, Drag-and-Drop, Compact Mini-Player | Planned (`AVAudioEngine`) | `58.0 MB` (`wetar.app`, universal) |
-| **iOS** | iOS 15.0+ | `UIDocumentPicker` + security bookmarks + iCloud check + isolate scanner | `UIBackgroundModes: audio`, Files app sharing, Open-With, Privacy Manifest | Planned (`AVAudioEngine`) | `24.6 MB` (`Runner.app`, unsigned) |
+| **Android** | SDK 24 (Target 36) | MediaStore + SAF + JNI helpers | `MediaPlayback` foreground service, Home Widget, Open-With, Shortcuts | Yes (`AudioEffect` pipeline) | `34.0 MB` (universal APK) |
+| **macOS** | macOS 12.0+ | `NSOpenPanel` + security bookmarks + FSEvents + isolate scanner | Sidebar desktop UI, Menu Bar, Shortcuts, Drag-and-Drop, Compact Mini-Player | Planned (`AVAudioEngine`) | `60.0 MB` (`Wetar.app`, universal) |
+| **iOS** | iOS 15.0+ | `UIDocumentPicker` + security bookmarks + iCloud check + isolate scanner | `UIBackgroundModes: audio`, Files app sharing, Open-With, Privacy Manifest | Planned (`AVAudioEngine`) | `26.3 MB` (`Runner.app`, unsigned) |
 
 ---
 
@@ -110,8 +110,8 @@ dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 
-# Build release artifacts
-flutter build apk --release --split-per-abi --target-platform android-arm64
+# Build for local use
+WETAR_ALLOW_DEBUG_SIGNING=true flutter build apk --release
 flutter build macos --release
 flutter build ios --release --no-codesign
 ```
@@ -120,10 +120,10 @@ flutter build ios --release --no-codesign
 
 ```bash
 # Android: confirm zero INTERNET / network permissions in release APK
-aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+aapt2 dump permissions build/app/outputs/flutter-apk/app-release.apk
 
 # macOS: inspect sandbox entitlements
-codesign -d --entitlements - build/macos/Build/Products/Release/wetar.app
+codesign -d --entitlements - build/macos/Build/Products/Release/Wetar.app
 ```
 
 ---

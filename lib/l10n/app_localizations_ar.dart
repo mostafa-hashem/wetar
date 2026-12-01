@@ -1117,6 +1117,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get backupRestored => 'تمت استعادة النسخة الاحتياطية بنجاح';
 
   @override
+  String get backupReselectFolders =>
+      'تمت الاستعادة. اختر مجلدات الموسيقى مجددًا للسماح بالوصول إليها على هذا الجهاز.';
+
+  @override
+  String get backupMediaScope =>
+      'يستعيد الإعدادات وقوائم التشغيل وبيانات الاستماع. أضف ملفات الصوت والمرفقات من مصادرها الأصلية.';
+
+  @override
   String get backupInvalid => 'ملف النسخة الاحتياطية غير صالح';
 
   @override

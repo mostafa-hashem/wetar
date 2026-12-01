@@ -479,6 +479,8 @@
   "backupImportJson": "Restore local backup (.json)",
   "backupSuccess": "Backup saved successfully",
   "backupRestored": "Backup restored cleanly",
+  "backupReselectFolders": "Backup restored. Select your music folders again to grant access on this device.",
+  "backupMediaScope": "Restores settings, playlists and listening data. Re-add local media and attachments from their original files.",
   "backupInvalid": "Could not validate backup file",
   "statsTitle": "Listening Recap (Wetar Wrapped)",
   "statsTotalTime": "Total listening time",

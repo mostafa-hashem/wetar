@@ -1,10 +1,11 @@
 # Wetar Release, Store Privacy & Cross-Platform CI Guide
 
-## 1. Replacing the Placeholder Application / Bundle Identifier
-Wetar ships with the placeholder ID `com.wetar`. Before publishing, replace it in these 4 locations:
+## 1. Application and Bundle Identifiers
+
+Local builds use `com.wetar`. Confirm the identifiers registered to the distribution account before the first store release. Changing the identifier creates a separate installation, with its own library and settings. If a different identifier is required, update these locations:
 1. **Android**:
-   - `android/app/build.gradle.kts` -> `namespace` and `applicationId`
-   - `android/app/src/main/AndroidManifest.xml` -> `FileProvider` `android:authorities` (`<your.id>.fileprovider`) and Kotlin package declaration if desired.
+   - Change `applicationId` in `android/app/build.gradle.kts` and `android:targetPackage` in `android/app/src/main/res/xml/shortcuts.xml`.
+   - Change `namespace`, the Kotlin package, and `android:targetClass` together if renaming the native code package. The file provider authority follows `applicationId` automatically.
 2. **macOS**:
    - `macos/Runner/Configs/AppInfo.xcconfig` -> `PRODUCT_BUNDLE_IDENTIFIER`
 3. **iOS**:
@@ -20,7 +21,14 @@ Wetar ships with the placeholder ID `com.wetar`. Before publishing, replace it i
    ```bash
    keytool -genkey -v -keystore ~/wetar-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
    ```
-2. Create `android/key.properties` (ignored by git) and reference it in `signingConfigs.create("release")` in `android/app/build.gradle.kts`.
+2. Create `android/key.properties` with the four values below. Gradle reads it automatically. The properties file and keystore are kept outside version control.
+
+   ```properties
+   storeFile=/absolute/path/to/wetar-upload.jks
+   storePassword=your-store-password
+   keyAlias=upload
+   keyPassword=your-key-password
+   ```
 3. Build obfuscated App Bundle & split APKs with symbol maps:
    ```bash
    flutter build appbundle --release --obfuscate --split-debug-info=build/symbols/android
@@ -31,6 +39,15 @@ Wetar ships with the placeholder ID `com.wetar`. Before publishing, replace it i
    aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
    ```
    Expected: **no** `android.permission.INTERNET`, `ACCESS_NETWORK_STATE`, or `ACCESS_WIFI_STATE`.
+
+### Installable APK for local testing
+
+```bash
+WETAR_ALLOW_DEBUG_SIGNING=true flutter build apk --release
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+The debug signing opt-in produces a sideload build when an upload keystore is absent. Android updates installed builds signed with the same key. Use the original signing key to preserve an existing installation and its data.
 
 ### Google Play Console — Data Safety Answers
 - **Does your app collect or share any of the required user data types?** -> **No**
@@ -57,89 +74,12 @@ Wetar ships with the placeholder ID `com.wetar`. Before publishing, replace it i
 
 ---
 
-## 4. Cloud CI Workflows (Build Android, macOS & iOS from Windows/Linux/Mac)
+## 4. Automated Verification
 
-### Option A: GitHub Actions (`.github/workflows/release.yml` on `macos-15` runner)
-```yaml
-name: Wetar Cross-Platform Release
+[Wetar verification](../.github/workflows/ci.yml) runs for pushes and pull requests. It uses Flutter 3.50.0 to check formatting, generated translations, static analysis and tests. The Android job verifies the APK signature, ZIP alignment, and absence of network permissions. The Apple job verifies the macOS signature and entitlements, and checks the privacy manifest in the unsigned iOS build.
 
-on:
-  workflow_dispatch:
-  push:
-    tags:
-      - 'v*'
+The workflow produces a test APK and a locally signed macOS ZIP. Store distribution uses the account's upload key or Apple signing and provisioning setup. Run the [device QA checklist](manual_qa_checklist.md) against the signed build before distributing it.
 
-jobs:
-  verify-and-build:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
+## 5. Backup and Moving to Another Device
 
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Install dependencies & verify static analysis
-        run: |
-          flutter pub get
-          dart format --output=none --set-exit-if-changed lib test
-          flutter analyze
-          flutter test
-
-      - name: Build Android Split APKs & verify zero network permission
-        run: |
-          flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols/android
-          ! $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -n 1)/aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk | grep -q "android.permission.INTERNET"
-
-      - name: Build macOS Release App & verify zero network entitlements
-        run: |
-          flutter build macos --release
-          ! codesign -d --entitlements - build/macos/Build/Products/Release/wetar.app | grep -q "com.apple.security.network"
-          ditto -c -k --keepParent build/macos/Build/Products/Release/wetar.app build/Wetar-macOS.zip
-
-      - name: Build iOS Release Bundle (unsigned; add Apple certificates for TestFlight IPA)
-        run: |
-          flutter build ios --release --no-codesign
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wetar-release-artifacts
-          path: |
-            build/app/outputs/flutter-apk/*-release.apk
-            build/Wetar-macOS.zip
-```
-
-### Option B: Codemagic (`codemagic.yaml` for TestFlight & Mac App Store Signing from Windows)
-```yaml
-workflows:
-  wetar-apple-release:
-    name: Wetar iOS & macOS Release
-    instance_type: mac_mini_m2
-    max_build_duration: 45
-    integrations:
-      app_store_connect: WetarAppStoreKey
-    environment:
-      flutter: stable
-      xcode: latest
-      cocoapods: default
-    scripts:
-      - name: Verify quality gates
-        script: |
-          flutter pub get
-          flutter analyze
-          flutter test
-      - name: Build iOS IPA
-        script: |
-          flutter build ipa --release --obfuscate --split-debug-info=build/symbols/ios
-      - name: Build macOS App
-        script: |
-          flutter build macos --release
-    artifacts:
-      - build/ios/ipa/*.ipa
-      - build/macos/Build/Products/Release/wetar.app
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: true
-```
+Use **Settings → Backup** to export a JSON backup. It carries appearance and playback settings, playlists, favorites, listening history, and equalizer presets. Restoring an earlier JSON backup merges playlist entries and preserves local song attachments. On a new device, select music folders through the system picker to grant access and re-add any custom files from their original sources. Song and playlist references are matched by their existing track identifiers, so keeping the original folder paths where possible helps tracks link back automatically.

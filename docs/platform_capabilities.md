@@ -2,7 +2,7 @@
 
 Every platform-dependent feature flows through `PlatformCapabilities`. Unsupported features are **hidden cleanly** in the UI — never crashed, never mocked with fake controls.
 
-| Feature / Capability | Android (`minSdk 24`, `targetSdk 36`) | macOS (`10.15+` / `13.0+`) | iOS (`15.0+`) | Notes & Graceful Handling |
+| Feature / Capability | Android (`minSdk 24`, `targetSdk 36`) | macOS (`12.0+`) | iOS (`15.0+`) | Notes & Graceful Handling |
 | --- | --- | --- | --- | --- |
 | **Offline Playback & Gapless Queue** | Supported (`just_audio` + Media3) | Supported (`just_audio` + `AVQueuePlayer`) | Supported (`just_audio` + `AVQueuePlayer`) | Single `WetarAudioHandler` owns queue & state restoration everywhere. |
 | **Background Audio & System Media Controls** | Supported (`mediaPlayback` foreground service + notification) | Supported (Now Playing + hardware media keys) | Supported (`UIBackgroundModes: audio` + Lock Screen / Control Center) | Survives UI destruction & backgrounding across all 3 platforms. |

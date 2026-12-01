@@ -90,6 +90,7 @@ Future<void> initServiceLocator() async {
         systemService: channel,
         thumbnailCache: thumbCache,
         capabilities: capabilities,
+        libraryScopeChanges: foldersRepo.scopeChanges,
       ),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.wetar.playback',
@@ -110,6 +111,7 @@ Future<void> initServiceLocator() async {
       systemService: channel,
       thumbnailCache: thumbCache,
       capabilities: capabilities,
+      libraryScopeChanges: foldersRepo.scopeChanges,
     );
   }
 

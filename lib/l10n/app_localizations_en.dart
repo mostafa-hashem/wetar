@@ -1108,6 +1108,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupRestored => 'Backup restored cleanly';
 
   @override
+  String get backupReselectFolders =>
+      'Backup restored. Select your music folders again to grant access on this device.';
+
+  @override
+  String get backupMediaScope =>
+      'Restores settings, playlists and listening data. Re-add local media and attachments from their original files.';
+
+  @override
   String get backupInvalid => 'Could not validate backup file';
 
   @override

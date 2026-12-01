@@ -6,6 +6,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -56,6 +57,12 @@ class WetarPlatformPlugin(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var eventSink: EventChannel.EventSink? = null
     private var pendingInitialEvent: Map<String, Any?>? = null
+    private var observingMedia = false
+    private val mediaObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            eventSink?.success(mapOf("type" to "folder_changed"))
+        }
+    }
 
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPickerResult: MethodChannel.Result? = null
@@ -74,6 +81,7 @@ class WetarPlatformPlugin(
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
+        startMediaObserver()
         pendingInitialEvent?.let { initial ->
             events?.success(initial)
             pendingInitialEvent = null
@@ -82,6 +90,27 @@ class WetarPlatformPlugin(
 
     override fun onCancel(arguments: Any?) {
         eventSink = null
+        stopMediaObserver()
+    }
+
+    private fun startMediaObserver() {
+        if (eventSink == null || observingMedia) return
+        try {
+            activity.contentResolver.registerContentObserver(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                true,
+                mediaObserver,
+            )
+            observingMedia = true
+        } catch (_: SecurityException) {
+            // The observer is retried after permission is granted.
+        }
+    }
+
+    private fun stopMediaObserver() {
+        if (!observingMedia) return
+        activity.contentResolver.unregisterContentObserver(mediaObserver)
+        observingMedia = false
     }
 
     fun handleIncomingIntent(intent: Intent?) {
@@ -319,6 +348,7 @@ class WetarPlatformPlugin(
         if (requestCode != REQ_PERMISSIONS) return false
         val pending = pendingPermissionResult
         pendingPermissionResult = null
+        startMediaObserver()
         pending?.success(currentPermissionsMap())
         return true
     }
@@ -1449,6 +1479,7 @@ class WetarPlatformPlugin(
         else "Device Storage"
 
     fun dispose() {
+        stopMediaObserver()
         releaseEffects()
         executor.shutdown()
         methodChannel.setMethodCallHandler(null)

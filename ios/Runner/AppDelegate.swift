@@ -378,6 +378,9 @@ final class WetarIosPlugin: NSObject, FlutterPlugin, FlutterStreamHandler, Flutt
   }
 
   private func resolveBookmark(_ bookmarkBase64: String) -> Bool {
+    if let existing = activeScopedURLs[bookmarkBase64] {
+      return FileManager.default.fileExists(atPath: existing.path)
+    }
     guard !bookmarkBase64.isEmpty, let data = Data(base64Encoded: bookmarkBase64) else {
       return false
     }

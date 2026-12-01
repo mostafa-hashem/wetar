@@ -522,7 +522,7 @@ class _PlaylistTracksViewState extends State<_PlaylistTracksView> {
                   });
                   await context.read<PlaylistsCubit>().reorderTracks(
                     widget.playlistId!,
-                    _tracks,
+                    List<WetarTrack>.of(_tracks),
                   );
                 },
                 itemBuilder: (ctx, i) {

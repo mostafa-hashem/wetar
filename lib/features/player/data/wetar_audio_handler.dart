@@ -32,6 +32,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     required SystemIntegrationService systemService,
     required ThumbnailPathCache thumbnailCache,
     required PlatformCapabilities capabilities,
+    Stream<void>? libraryScopeChanges,
   }) : _db = db,
        _libraryRepo = libraryRepo,
        _settingsRepo = settingsRepo,
@@ -42,6 +43,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     _androidEqualizer = Platform.isAndroid ? AndroidEqualizer() : null;
     _androidLoudness = Platform.isAndroid ? AndroidLoudnessEnhancer() : null;
     _player = AudioPlayer(
+      handleInterruptions: false,
       audioPipeline: Platform.isAndroid
           ? AudioPipeline(
               androidAudioEffects: <AndroidAudioEffect>[
@@ -53,6 +55,9 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     );
     _settings = _settingsRepo.loadPlayback();
     unawaited(_initAudioSessionAndListeners());
+    _scopeSub = libraryScopeChanges?.listen((_) {
+      unawaited(_reconcileLibraryQueue());
+    });
   }
 
   final WetarDatabase _db;
@@ -87,6 +92,12 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
 
   bool _resumeAfterInterruption = false;
   bool _isFading = false;
+  bool _loadingQueue = false;
+  bool _recoveringPlayback = false;
+  bool _handlingCompletion = false;
+  bool _scopeCheckPending = false;
+  int _queueRequest = 0;
+  final Set<int> _failedQueueIndices = <int>{};
   int _lastPersistMs = 0;
   int _lastHistoryCheckpointMs = 0;
   int _lastObservedPosMs = 0;
@@ -98,8 +109,10 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> _listeningFlushTail = Future<void>.value();
   Timer? _sleepTimerTicker;
   StreamSubscription<PlaybackEvent>? _eventSub;
+  StreamSubscription<void>? _scopeSub;
+  StreamSubscription<PlayerException>? _errorSub;
   StreamSubscription<int?>? _indexSub;
-  StreamSubscription<Duration?>? _durationSub;
+  StreamSubscription<PositionDiscontinuity>? _discontinuitySub;
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<int?>? _sessionIdSub;
   StreamSubscription<PlayerState>? _playerStateSub;
@@ -149,7 +162,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
             case AudioInterruptionType.pause:
             case AudioInterruptionType.unknown:
               _resumeAfterInterruption = _player.playing;
-              if (_player.playing) unawaited(pause());
+              if (_player.playing) unawaited(_pausePlayback(fade: false));
           }
         } else {
           switch (event.type) {
@@ -169,7 +182,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
       _noisySub = session.becomingNoisyEventStream.listen((_) {
         if (_player.playing) {
           AppLogger.info('AudioHandler', 'Becoming noisy: pausing playback');
-          unawaited(pause());
+          unawaited(_pausePlayback(fade: false));
         }
       });
 
@@ -191,15 +204,27 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     }
 
     _eventSub = _player.playbackEventStream.listen(
-      _broadcastPlaybackState,
+      (event) {
+        if (!_loadingQueue) _updateTrackDuration(event);
+        _broadcastPlaybackState(event);
+      },
       onError: (Object e, StackTrace st) {
         AppLogger.warn('AudioHandler', 'Playback stream error: $e');
-        unawaited(_handlePlaybackFailure());
+      },
+    );
+    _errorSub = _player.errorStream.listen(
+      (error) {
+        if (!_loadingQueue) {
+          unawaited(_handlePlaybackFailure(error, autoPlay: _player.playing));
+        }
+      },
+      onError: (Object e, StackTrace st) {
+        AppLogger.warn('AudioHandler', 'Playback error stream failed: $e');
       },
     );
 
     _indexSub = _player.currentIndexStream.listen((idx) {
-      if (idx == null) return;
+      if (idx == null || _loadingQueue) return;
       final list = _queueTracksSubject.value;
       if (idx < 0 || idx >= list.length) return;
       final previousIdx = _currentIndexSubject.value;
@@ -214,25 +239,12 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
       unawaited(_onActiveTrackChanged(track, indexChanged || trackChanged));
     });
 
-    _durationSub = _player.durationStream.listen((dur) {
-      if (dur == null || dur.inMilliseconds <= 0) return;
-      final idx = _currentIndexSubject.value;
-      final list = _queueTracksSubject.value;
-      if (idx < 0 || idx >= list.length) return;
-      final current = list[idx];
-      if (current.durationMs > 0) return;
-      final updated = current.copyWith(durationMs: dur.inMilliseconds);
-      final nextList = List<WetarTrack>.from(list);
-      nextList[idx] = updated;
-      _queueTracksSubject.add(List<WetarTrack>.unmodifiable(nextList));
-      mediaItem.add(_toMediaItem(updated, artUri: mediaItem.value?.artUri));
-      if (!updated.isTemporaryExternal) {
-        unawaited(
-          _libraryRepo.updateTrackDurationMs(
-            updated.stableKey,
-            dur.inMilliseconds,
-          ),
-        );
+    _discontinuitySub = _player.positionDiscontinuityStream.listen((change) {
+      if (change.reason == PositionDiscontinuityReason.autoAdvance &&
+          !_loadingQueue &&
+          !_recoveringPlayback &&
+          _player.playing) {
+        _onTrackFinished();
       }
     });
 
@@ -247,7 +259,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
           _listeningTracker.onAudibleStateChanged(_isActivelyAudible),
         ),
       );
-      if (state.processingState == ProcessingState.completed) {
+      if (state.processingState == ProcessingState.completed && state.playing) {
         unawaited(_handleQueueCompleted());
       }
     });
@@ -261,6 +273,38 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     }
 
     await applyPlaybackSettings(_settings);
+  }
+
+  void _updateTrackDuration(PlaybackEvent event) {
+    final duration = event.duration;
+    final index = event.currentIndex;
+    final tracks = queueTracks;
+    if (event.processingState != ProcessingState.ready ||
+        duration == null ||
+        duration <= Duration.zero ||
+        index == null ||
+        index < 0 ||
+        index >= tracks.length) {
+      return;
+    }
+    final track = tracks[index];
+    if (track.durationMs > 0) return;
+    final updated = track.copyWith(durationMs: duration.inMilliseconds);
+    final next = List<WetarTrack>.of(tracks)..[index] = updated;
+    _queueTracksSubject.add(List<WetarTrack>.unmodifiable(next));
+    final existingMediaItem = mediaItem.value;
+    if (currentIndex == index && existingMediaItem?.id == updated.stableKey) {
+      mediaItem.add(_toMediaItem(updated, artUri: existingMediaItem?.artUri));
+    }
+    unawaited(_syncMediaQueue(next));
+    if (!updated.isTemporaryExternal) {
+      unawaited(
+        _libraryRepo.updateTrackDurationMs(
+          updated.stableKey,
+          updated.durationMs,
+        ),
+      );
+    }
   }
 
   Future<void> applyPlaybackSettings(PlaybackSettings next) async {
@@ -294,6 +338,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
 
   /// Restores the last persisted queue, active index, and millisecond offset lazily.
   Future<void> restorePersistedQueue() async {
+    final request = _queueRequest;
     try {
       final snapshot = await (_db.select(
         _db.queueSnapshots,
@@ -310,23 +355,42 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
       final resolvedTracks = await _libraryRepo.findTracksByStableKeys(
         decoded.trackStableKeys,
       );
-      if (resolvedTracks.isEmpty) return;
+      if (resolvedTracks.isEmpty || request != _queueRequest) return;
 
-      final safeIndex = decoded.currentIndex.clamp(
-        0,
-        resolvedTracks.length - 1,
-      );
+      final availableKeys = resolvedTracks.map((t) => t.stableKey).toSet();
+      final savedKeys = decoded.trackStableKeys;
+      var originalIndex = decoded.currentIndex;
+      if (!availableKeys.contains(savedKeys[originalIndex])) {
+        final next = savedKeys.indexWhere(
+          availableKeys.contains,
+          originalIndex + 1,
+        );
+        originalIndex = next >= 0
+            ? next
+            : savedKeys.lastIndexWhere(availableKeys.contains);
+      }
+      // Count occurrences so repeated copies of the same track keep their place.
+      final safeIndex = savedKeys
+          .take(originalIndex)
+          .where(availableKeys.contains)
+          .length;
       await setQueueAndPlay(
         resolvedTracks,
         initialIndex: safeIndex,
-        initialPosition: Duration(milliseconds: decoded.positionMs),
+        initialPosition: Duration(
+          milliseconds: originalIndex == decoded.currentIndex
+              ? decoded.positionMs
+              : 0,
+        ),
         autoPlay: false,
       );
+      if (request + 1 != _queueRequest) return;
       await setShuffleMode(
         decoded.shuffleEnabled
             ? AudioServiceShuffleMode.all
             : AudioServiceShuffleMode.none,
       );
+      if (request + 1 != _queueRequest) return;
       await setRepeatMode(switch (decoded.repeatMode) {
         WetarRepeatMode.off => AudioServiceRepeatMode.none,
         WetarRepeatMode.all => AudioServiceRepeatMode.all,
@@ -342,6 +406,55 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
+  Future<void> _reconcileLibraryQueue() async {
+    if (_loadingQueue) {
+      _scopeCheckPending = true;
+      return;
+    }
+    final previous = queueTracks;
+    if (previous.isEmpty) return;
+    try {
+      final keys = previous
+          .where((track) => !track.isTemporaryExternal)
+          .map((track) => track.stableKey)
+          .toList();
+      final visible = (await _libraryRepo.findTracksByStableKeys(keys))
+          .map((track) => track.stableKey)
+          .toSet();
+      if (!identical(previous, queueTracks)) return;
+      final retained = [
+        for (var i = 0; i < previous.length; i++)
+          if (previous[i].isTemporaryExternal ||
+              visible.contains(previous[i].stableKey))
+            i,
+      ];
+      if (retained.length == previous.length) return;
+      if (retained.isEmpty) {
+        await clearQueue();
+        return;
+      }
+
+      final oldIndex = currentIndex;
+      final nextIndex = retained.indexWhere((i) => i >= oldIndex);
+      final queueIndex = nextIndex < 0 ? retained.length - 1 : nextIndex;
+      await setQueueAndPlay(
+        [for (final i in retained) previous[i]],
+        initialIndex: queueIndex,
+        initialPosition: retained[queueIndex] == oldIndex
+            ? position
+            : Duration.zero,
+        autoPlay: isPlaying,
+      );
+    } catch (error, stack) {
+      AppLogger.error(
+        'AudioHandler',
+        'Could not refresh the library queue',
+        errorObj: error,
+        stackTrace: stack,
+      );
+    }
+  }
+
   Future<void> setQueueAndPlay(
     List<WetarTrack> tracks, {
     int initialIndex = 0,
@@ -349,6 +462,9 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     bool autoPlay = true,
   }) async {
     if (tracks.isEmpty) return;
+    final request = ++_queueRequest;
+    _loadingQueue = true;
+    _failedQueueIndices.clear();
     final clampedIdx = initialIndex.clamp(0, tracks.length - 1);
     final selectedTrack = tracks[clampedIdx];
     final resumePos =
@@ -375,19 +491,32 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
         initialPosition: resumePos,
         preload: true,
       );
+      if (request != _queueRequest) return;
       if (resumePos > Duration.zero &&
           (_player.position - resumePos).abs() >
               const Duration(milliseconds: 500)) {
         await _player.seek(resumePos);
       }
+      if (request != _queueRequest) return;
       _pendingInitialPosition = null;
-      await _onActiveTrackChanged(selectedTrack, true);
+      _loadingQueue = false;
+      _updateTrackDuration(_player.playbackEvent);
+      await _onActiveTrackChanged(currentTrack ?? selectedTrack, true);
+      if (request != _queueRequest) return;
       if (autoPlay) {
         await play();
       } else {
         await _persistQueueSnapshot(force: true);
       }
+    } on PlayerInterruptedException {
+      // A later queue request interrupted this load.
+    } on PlayerException catch (error) {
+      if (request != _queueRequest) return;
+      _pendingInitialPosition = null;
+      _loadingQueue = false;
+      await _handlePlaybackFailure(error, autoPlay: autoPlay);
     } catch (e, st) {
+      if (request != _queueRequest) return;
       _pendingInitialPosition = null;
       AppLogger.error(
         'AudioHandler',
@@ -395,7 +524,15 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
         errorObj: e,
         stackTrace: st,
       );
-      await _handlePlaybackFailure();
+    } finally {
+      if (request == _queueRequest) {
+        _loadingQueue = false;
+        _pendingInitialPosition = null;
+        if (_scopeCheckPending) {
+          _scopeCheckPending = false;
+          unawaited(_reconcileLibraryQueue());
+        }
+      }
     }
   }
 
@@ -511,6 +648,9 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> clearQueue() async {
+    _queueRequest++;
+    _loadingQueue = false;
+    _failedQueueIndices.clear();
     cancelSleepTimer();
     final current = currentTrack;
     final posMs = _player.position.inMilliseconds;
@@ -579,8 +719,19 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     WetarTrack track,
     bool indexChanged,
   ) async {
-    if (indexChanged) {
-      _abLoopSubject.add(const AbLoopState());
+    final expectedIndex = currentIndex;
+    if (indexChanged) _abLoopSubject.add(const AbLoopState());
+    if (indexChanged ||
+        _listeningTracker.activeTrack?.stableKey != track.stableKey) {
+      unawaited(
+        _enqueueListeningFlush(
+          _listeningTracker.onTrackChanged(
+            track,
+            isActivelyAudible: _isActivelyAudible,
+          ),
+        ),
+      );
+      _lastObservedPosMs = _player.position.inMilliseconds;
     }
     if (!_isFading) {
       await _player.setVolume(_targetTrackVolume());
@@ -595,8 +746,14 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
         sizePx: 320,
       );
     }
+    final active = currentTrack;
+    if (active == null ||
+        active.stableKey != track.stableKey ||
+        currentIndex != expectedIndex) {
+      return;
+    }
     final artUri = cachedArtPath != null ? Uri.file(cachedArtPath) : null;
-    mediaItem.add(_toMediaItem(track, artUri: artUri));
+    mediaItem.add(_toMediaItem(active, artUri: artUri));
     await _systemService.updateHomeWidget(
       title: track.title,
       artist: track.displayArtist,
@@ -604,33 +761,21 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
       isPlaying: _player.playing,
     );
 
-    if (indexChanged ||
-        _listeningTracker.activeTrack?.stableKey != track.stableKey) {
-      unawaited(
-        _enqueueListeningFlush(
-          _listeningTracker.onTrackChanged(
-            track,
-            isActivelyAudible: _isActivelyAudible,
-          ),
-        ),
-      );
-      _lastObservedPosMs = _player.position.inMilliseconds;
-    }
-
     if (indexChanged) {
-      _checkAfterTracksSleepTimer();
       await _persistQueueSnapshot(force: true);
     }
   }
 
-  void _checkAfterTracksSleepTimer() {
+  void _onTrackFinished() {
     final timer = _sleepTimerSubject.value;
     if (timer.mode == SleepTimerMode.endOfTrack) {
-      unawaited(_fadeOutAndPauseTimer());
+      cancelSleepTimer();
+      unawaited(_pausePlayback(fade: false));
     } else if (timer.mode == SleepTimerMode.afterTracks) {
       final nextCount = timer.remainingTracks - 1;
       if (nextCount <= 0) {
-        unawaited(_fadeOutAndPauseTimer());
+        cancelSleepTimer();
+        unawaited(_pausePlayback(fade: false));
       } else {
         _sleepTimerSubject.add(
           SleepTimerState(
@@ -649,6 +794,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
       return;
     }
     var remaining = Duration(minutes: minutes);
+    final deadline = DateTime.now().add(remaining);
     _sleepTimerSubject.add(
       SleepTimerState(
         mode: SleepTimerMode.duration,
@@ -656,7 +802,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
       ),
     );
     _sleepTimerTicker = Timer.periodic(const Duration(seconds: 1), (t) {
-      remaining -= const Duration(seconds: 1);
+      remaining = deadline.difference(DateTime.now());
       if (remaining <= Duration.zero) {
         t.cancel();
         unawaited(_fadeOutAndPauseTimer());
@@ -698,8 +844,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     _sleepTimerSubject.add(const SleepTimerState());
     if (_player.playing) {
       await _rampVolume(_targetTrackVolume(), 0.0, const Duration(seconds: 3));
-      await _player.pause();
-      await _player.setVolume(_targetTrackVolume());
+      await _pausePlayback(fade: false);
     }
   }
 
@@ -731,6 +876,7 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
     }
 
     final posMs = pos.inMilliseconds;
+    if (_isActivelyAudible && posMs >= 1000) _failedQueueIndices.clear();
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final recentlySought = nowMs - _lastManualSeekEpochMs < 1500;
     if (!recentlySought &&
@@ -759,50 +905,102 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> _handleQueueCompleted() async {
-    if (_sleepTimerSubject.value.mode == SleepTimerMode.endOfTrack) {
-      cancelSleepTimer();
+    if (_handlingCompletion || _loadingQueue) return;
+    _handlingCompletion = true;
+    try {
+      final timer = _sleepTimerSubject.value.mode;
+      if (timer == SleepTimerMode.endOfTrack ||
+          timer == SleepTimerMode.afterTracks) {
+        cancelSleepTimer();
+      }
+      await _pausePlayback(fade: false);
+    } finally {
+      _handlingCompletion = false;
     }
-    await flushListeningSession();
-    await _persistQueueSnapshot(force: true);
   }
 
-  Future<void> _handlePlaybackFailure() async {
-    final failed = currentTrack;
-    if (failed == null) return;
-    if (!failed.isTemporaryExternal) {
-      await _libraryRepo.markCorruptOrMissing(failed.stableKey, true);
-    }
-    _corruptSkippedSubject.add(failed);
-    if (_player.hasNext) {
-      await skipToNext();
-    } else {
-      await pause();
+  Future<void> _handlePlaybackFailure(
+    PlayerException error, {
+    required bool autoPlay,
+  }) async {
+    if (_recoveringPlayback || queueTracks.isEmpty) return;
+    final request = _queueRequest;
+    final failedIndex = error.index ?? currentIndex;
+    var index = failedIndex < 0 || failedIndex >= queueTracks.length
+        ? currentIndex
+        : failedIndex;
+    _recoveringPlayback = true;
+    try {
+      while (request == _queueRequest &&
+          index >= 0 &&
+          index < queueTracks.length &&
+          _failedQueueIndices.add(index)) {
+        final failed = queueTracks[index];
+        if (!failed.isTemporaryExternal && !failed.isCloudPending) {
+          await _libraryRepo.markCorruptOrMissing(failed.stableKey, true);
+        }
+        if (request != _queueRequest) return;
+        _corruptSkippedSubject.add(failed);
+        final next = _player.nextIndex;
+        if (next == null || _failedQueueIndices.contains(next)) break;
+        try {
+          await _player.seek(Duration.zero, index: next);
+          if (request == _queueRequest && autoPlay && !_player.playing) {
+            await play();
+          }
+          return;
+        } on PlayerException catch (nextError) {
+          index = nextError.index ?? next;
+        }
+      }
+      if (request == _queueRequest) await _pausePlayback(fade: false);
+    } finally {
+      _recoveringPlayback = false;
     }
   }
 
   @override
   Future<void> play() async {
-    if (_player.playing) return;
+    if (_player.playing || queueTracks.isEmpty) return;
+    if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    }
     final targetVol = _targetTrackVolume();
-    if (_settings.fadeOnPlayPause) {
-      await _player.setVolume(0.05);
-      unawaited(_player.play());
+    final fade = _settings.fadeOnPlayPause;
+    await _player.setVolume(fade ? 0.05 : targetVol);
+    final playback = _player.play();
+    unawaited(
+      playback.catchError((Object error, StackTrace stack) {
+        AppLogger.error(
+          'AudioHandler',
+          'Could not play audio',
+          errorObj: error,
+          stackTrace: stack,
+        );
+        if (error is PlayerException) {
+          return _handlePlaybackFailure(error, autoPlay: true);
+        }
+      }),
+    );
+    if (fade) {
       await _rampVolume(0.05, targetVol, const Duration(milliseconds: 180));
-    } else {
-      await _player.setVolume(targetVol);
-      await _player.play();
     }
     await _systemService.updateHomeWidget(
       title: currentTrack?.title,
       artist: currentTrack?.displayArtist,
       artworkPath: mediaItem.value?.artUri?.toFilePath(),
-      isPlaying: true,
+      isPlaying: _player.playing,
     );
   }
 
   @override
-  Future<void> pause() async {
-    if (_settings.fadeOnPlayPause && _player.playing) {
+  Future<void> pause() {
+    _resumeAfterInterruption = false;
+    return _pausePlayback(fade: _settings.fadeOnPlayPause);
+  }
+
+  Future<void> _pausePlayback({required bool fade}) async {
+    if (fade && _player.playing) {
       await _rampVolume(
         _targetTrackVolume(),
         0.05,
@@ -839,11 +1037,12 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> seek(Duration position) {
+  Future<void> seek(Duration position) async {
     _pendingInitialPosition = null;
     _lastManualSeekEpochMs = DateTime.now().millisecondsSinceEpoch;
     _lastObservedPosMs = position.inMilliseconds;
-    return _player.seek(position);
+    await _player.seek(position);
+    if (!_player.playing) await _persistQueueSnapshot(force: true);
   }
 
   @override
@@ -935,13 +1134,16 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
       unawaited(_libraryRepo.setRememberedPosition(current.stableKey, posMs));
     }
 
+    final activeIndex = currentIndex.clamp(0, list.length - 1);
+    final activeIsTemporary = list[activeIndex].isTemporaryExternal;
+    final persistedIndex = list
+        .take(activeIndex)
+        .where((track) => !track.isTemporaryExternal)
+        .length;
     final snapshot = PersistedQueueState(
       trackStableKeys: persistedList.map((t) => t.stableKey).toList(),
-      currentIndex: _currentIndexSubject.value.clamp(
-        0,
-        persistedList.length - 1,
-      ),
-      positionMs: posMs,
+      currentIndex: persistedIndex.clamp(0, persistedList.length - 1),
+      positionMs: activeIsTemporary ? 0 : posMs,
       shuffleEnabled: _shuffleSubject.value,
       repeatMode: _repeatModeSubject.value,
     );
@@ -1031,9 +1233,11 @@ class WetarAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> disposeHandler() async {
     await flushListeningSession(endSession: true);
     _sleepTimerTicker?.cancel();
+    await _scopeSub?.cancel();
     await _eventSub?.cancel();
+    await _errorSub?.cancel();
     await _indexSub?.cancel();
-    await _durationSub?.cancel();
+    await _discontinuitySub?.cancel();
     await _posSub?.cancel();
     await _sessionIdSub?.cancel();
     await _playerStateSub?.cancel();

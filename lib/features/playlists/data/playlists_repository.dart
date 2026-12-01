@@ -159,41 +159,40 @@ class PlaylistsRepository {
     )..where((p) => p.id.equals(playlistId))).go();
   }
 
-  Future<void> addTracksToPlaylist(
-    int playlistId,
-    List<WetarTrack> tracks,
-  ) async {
-    if (tracks.isEmpty) return;
-    final existing = await (_db.select(
-      _db.playlistEntries,
-    )..where((e) => e.playlistId.equals(playlistId))).get();
-    final existingKeys = existing.map((e) => e.trackStableKey).toSet();
-    var nextPos = existing.isEmpty
-        ? 0
-        : existing.map((e) => e.position).reduce((a, b) => a > b ? a : b) + 1;
-    final now = DateTime.now().millisecondsSinceEpoch;
-
-    await _db.batch((Batch b) {
-      for (final track in tracks) {
-        if (track.isTemporaryExternal ||
-            existingKeys.contains(track.stableKey)) {
-          continue;
-        }
-        existingKeys.add(track.stableKey);
-        b.insert(
+  Future<void> addTracksToPlaylist(int playlistId, List<WetarTrack> tracks) =>
+      _db.transaction(() async {
+        if (tracks.isEmpty) return;
+        final existing = await (_db.select(
           _db.playlistEntries,
-          PlaylistEntriesCompanion.insert(
-            playlistId: playlistId,
-            trackStableKey: track.stableKey,
-            position: nextPos++,
-            addedAt: now,
-          ),
-        );
-      }
-    });
-    await (_db.update(_db.playlists)..where((p) => p.id.equals(playlistId)))
-        .write(PlaylistsCompanion(updatedAt: Value(now)));
-  }
+        )..where((e) => e.playlistId.equals(playlistId))).get();
+        final existingKeys = existing.map((e) => e.trackStableKey).toSet();
+        var nextPos = existing.isEmpty
+            ? 0
+            : existing.map((e) => e.position).reduce((a, b) => a > b ? a : b) +
+                  1;
+        final now = DateTime.now().millisecondsSinceEpoch;
+
+        await _db.batch((Batch b) {
+          for (final track in tracks) {
+            if (track.isTemporaryExternal ||
+                existingKeys.contains(track.stableKey)) {
+              continue;
+            }
+            existingKeys.add(track.stableKey);
+            b.insert(
+              _db.playlistEntries,
+              PlaylistEntriesCompanion.insert(
+                playlistId: playlistId,
+                trackStableKey: track.stableKey,
+                position: nextPos++,
+                addedAt: now,
+              ),
+            );
+          }
+        });
+        await (_db.update(_db.playlists)..where((p) => p.id.equals(playlistId)))
+            .write(PlaylistsCompanion(updatedAt: Value(now)));
+      });
 
   Future<void> removeTrackFromPlaylist(int playlistId, String stableKey) async {
     await (_db.delete(_db.playlistEntries)..where(
@@ -208,21 +207,30 @@ class PlaylistsRepository {
     int playlistId,
     List<WetarTrack> orderedTracks,
   ) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final requestedKeys = orderedTracks.map((track) => track.stableKey).toSet();
     await _db.transaction(() async {
-      await (_db.delete(
-        _db.playlistEntries,
-      )..where((e) => e.playlistId.equals(playlistId))).go();
+      final entries =
+          await (_db.select(_db.playlistEntries)
+                ..where((entry) => entry.playlistId.equals(playlistId))
+                ..orderBy([(entry) => OrderingTerm.asc(entry.position)]))
+              .get();
+      final reordered = {
+        for (final entry in entries)
+          if (requestedKeys.contains(entry.trackStableKey))
+            entry.trackStableKey: entry,
+      };
+      final positions = reordered.values
+          .map((entry) => entry.position)
+          .iterator;
       await _db.batch((Batch b) {
-        for (var i = 0; i < orderedTracks.length; i++) {
-          b.insert(
+        for (final key in requestedKeys) {
+          final entry = reordered[key];
+          if (entry == null) continue;
+          positions.moveNext();
+          b.update(
             _db.playlistEntries,
-            PlaylistEntriesCompanion.insert(
-              playlistId: playlistId,
-              trackStableKey: orderedTracks[i].stableKey,
-              position: i,
-              addedAt: now,
-            ),
+            PlaylistEntriesCompanion(position: Value(positions.current)),
+            where: (row) => row.id.equals(entry.id),
           );
         }
       });
@@ -246,7 +254,7 @@ class PlaylistsRepository {
     final file = File(m3uFilePath);
     if (!file.existsSync()) return 0;
     final raw = await file.readAsString();
-    final lines = raw.replaceAll('\r\n', '\n').split('\n');
+    final lines = raw.replaceFirst('\uFEFF', '').split(RegExp(r'\r\n?|\n'));
     final baseDir = p.dirname(m3uFilePath);
 
     final allLibrary = await _libraryRepo.fetchLibraryTracks(minDurationSec: 0);
@@ -254,12 +262,14 @@ class PlaylistsRepository {
       for (final t in allLibrary) t.filePath: t,
       for (final t in allLibrary) t.stableKey: t,
     };
-    final byBasename = <String, WetarTrack>{
-      for (final t in allLibrary) p.basename(t.filePath).toLowerCase(): t,
-    };
+    final byBasename = <String, WetarTrack?>{};
+    for (final track in allLibrary) {
+      final name = p.basename(track.filePath).toLowerCase();
+      byBasename[name] = byBasename.containsKey(name) ? null : track;
+    }
 
     var playlistName = p.basenameWithoutExtension(m3uFilePath);
-    final matched = <WetarTrack>[];
+    final matched = <String, WetarTrack>{};
     for (final rawLine in lines) {
       final line = rawLine.trim();
       if (line.isEmpty) continue;
@@ -269,21 +279,37 @@ class PlaylistsRepository {
         continue;
       }
       if (line.startsWith('#')) continue;
-      final normalized = line.startsWith('/') || line.startsWith('content://')
-          ? line
-          : p.normalize(p.join(baseDir, line));
+      final uri = Uri.tryParse(line);
+      final path =
+          uri?.scheme == 'file' &&
+              (uri!.host.isEmpty || uri.host == 'localhost')
+          ? Uri.decodeComponent(uri.path)
+          : line;
+      final isRelative =
+          !(uri?.hasScheme ?? false) &&
+          !p.isAbsolute(path) &&
+          !p.windows.isAbsolute(path);
+      final normalized = isRelative
+          ? p.normalize(p.join(baseDir, path))
+          : p.normalize(path);
       final found =
+          byPath[path] ??
           byPath[normalized] ??
-          byPath[line] ??
-          byBasename[p.basename(normalized).toLowerCase()];
+          (isRelative &&
+                  p.basename(path) == path &&
+                  p.windows.basename(path) == path
+              ? byBasename[path.toLowerCase()]
+              : null);
       if (found != null) {
-        matched.add(found);
+        matched[found.stableKey] = found;
       }
     }
 
     if (matched.isEmpty) return 0;
-    final pid = await createPlaylist(playlistName);
-    await addTracksToPlaylist(pid, matched);
+    await _db.transaction(() async {
+      final pid = await createPlaylist(playlistName);
+      await addTracksToPlaylist(pid, matched.values.toList());
+    });
     return matched.length;
   }
 }

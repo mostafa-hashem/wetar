@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wetar/core/database/wetar_database.dart';
 import 'package:wetar/core/platform/platform_interfaces.dart';
 import 'package:wetar/features/library/data/library_repository.dart';
+import 'package:wetar/features/music_folders/data/file_system_library_source.dart';
 import 'package:wetar/features/music_folders/data/music_folders_repository.dart';
 import 'package:wetar/features/music_folders/domain/scan_diff_engine.dart';
 
@@ -236,4 +239,41 @@ void main() {
     );
     expect(visibleTracks.map((t) => t.stableKey), <String>['/music/song.opus']);
   });
+
+  test(
+    'removing a child folder keeps audio still covered by the selected parent',
+    () async {
+      final root = await Directory.systemTemp.createTemp('wetar_nested_');
+      addTearDown(() => root.delete(recursive: true));
+      final child = await Directory('${root.path}/child').create();
+      final audio = await File('${child.path}/track.mp3')
+          .writeAsBytes([0, 1, 2, 3]);
+      final nestedRepo = MusicFoldersRepository(
+        db,
+        FileSystemLibrarySource(),
+        _FakePicker(),
+      );
+      addTearDown(nestedRepo.dispose);
+
+      final parentFolder = await nestedRepo.addOrReactivateFolder(
+        rootPath: root.path,
+        displayName: 'Parent',
+      );
+      final childFolder = await nestedRepo.addOrReactivateFolder(
+        rootPath: child.path,
+        displayName: 'Child',
+      );
+      expect(
+        (await libraryRepo.fetchLibraryTracks()).single.folderId,
+        childFolder.id,
+      );
+      await nestedRepo.removeFolder(childFolder.id);
+
+      expect(await audio.exists(), isTrue);
+      expect(
+        (await libraryRepo.fetchLibraryTracks()).single.folderId,
+        parentFolder.id,
+      );
+    },
+  );
 }

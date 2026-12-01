@@ -2120,6 +2120,18 @@ abstract class AppLocalizations {
   /// **'Backup restored cleanly'**
   String get backupRestored;
 
+  /// No description provided for @backupReselectFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup restored. Select your music folders again to grant access on this device.'**
+  String get backupReselectFolders;
+
+  /// No description provided for @backupMediaScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores settings, playlists and listening data. Re-add local media and attachments from their original files.'**
+  String get backupMediaScope;
+
   /// No description provided for @backupInvalid.
   ///
   /// In en, this message translates to:
