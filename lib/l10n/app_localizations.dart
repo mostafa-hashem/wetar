@@ -641,8 +641,20 @@ abstract class AppLocalizations {
   /// No description provided for @foldersScanProgress.
   ///
   /// In en, this message translates to:
-  /// **'Scanning {folder}: {processed}/{total}'**
+  /// **'Scanned {processed} of {total} folders · {folder}'**
   String foldersScanProgress(String folder, int processed, int total);
+
+  /// No description provided for @foldersScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning music folders…'**
+  String get foldersScanning;
+
+  /// No description provided for @foldersSavingScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating your library…'**
+  String get foldersSavingScan;
 
   /// No description provided for @foldersScanCancelled.
   ///

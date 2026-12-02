@@ -186,6 +186,7 @@ class FileSystemLibrarySource implements LibrarySource {
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async {
     if (folders.isEmpty) {
       return const FolderScanResult(
@@ -198,11 +199,13 @@ class FileSystemLibrarySource implements LibrarySource {
     final availableIds = <int>{};
     final activeKeys = <String>{};
     final pendingToParse = <_DiscoveredAudioFile>[];
+    final pendingFolderIds = <int>[];
     final changedTracks = <ScannedTrackDto>[];
 
     for (final folder in folders) {
       final dir = Directory(folder.rootPath);
       if (!dir.existsSync()) {
+        onFolderCompleted?.call(folder.id);
         continue;
       }
       availableIds.add(folder.id);
@@ -216,6 +219,7 @@ class FileSystemLibrarySource implements LibrarySource {
         outFiles: found,
       );
 
+      final pendingBefore = pendingToParse.length;
       for (final file in found) {
         activeKeys.add(file.stableKey);
         final prevMod = existingModifiedByStableKey[file.stableKey];
@@ -241,6 +245,11 @@ class FileSystemLibrarySource implements LibrarySource {
         if (prevMod == null || prevMod != file.modifiedSec) {
           pendingToParse.add(file);
         }
+      }
+      if (pendingBefore == pendingToParse.length) {
+        onFolderCompleted?.call(folder.id);
+      } else {
+        pendingFolderIds.add(folder.id);
       }
     }
 
@@ -340,6 +349,9 @@ class FileSystemLibrarySource implements LibrarySource {
       }
     }
 
+    for (final id in pendingFolderIds) {
+      onFolderCompleted?.call(id);
+    }
     return FolderScanResult(
       availableFolderIds: availableIds,
       activeStableKeys: activeKeys,

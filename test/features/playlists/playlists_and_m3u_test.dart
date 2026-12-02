@@ -18,6 +18,7 @@ class _Source implements LibrarySource {
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async {
     final fid = folders.first.id;
     return FolderScanResult(

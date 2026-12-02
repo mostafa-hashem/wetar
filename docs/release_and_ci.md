@@ -2,7 +2,7 @@
 
 ## 1. Application and Bundle Identifiers
 
-Local builds use `com.wetar`. Confirm the identifiers registered to the distribution account before the first store release. Changing the identifier creates a separate installation, with its own library and settings. If a different identifier is required, update these locations:
+Android builds use `com.dandan`. iOS and macOS builds use `com.wetar`. Confirm the identifiers registered to the distribution account before the first store release. Changing the identifier creates a separate installation, with its own library and settings. If a different identifier is required, update these locations:
 1. **Android**:
    - Change `applicationId` in `android/app/build.gradle.kts` and `android:targetPackage` in `android/app/src/main/res/xml/shortcuts.xml`.
    - Change `namespace`, the Kotlin package, and `android:targetClass` together if renaming the native code package. The file provider authority follows `applicationId` automatically.

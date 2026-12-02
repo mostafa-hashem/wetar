@@ -19,12 +19,17 @@ class WetarPlatformChannel
   static const MethodChannel _method = MethodChannel('com.wetar/platform');
   static const EventChannel _events = EventChannel('com.wetar/events');
 
+  late final Stream<dynamic> _nativeEvents = _events.receiveBroadcastStream();
   Stream<PlatformIncomingEvent>? _cachedEvents;
+  int _nextScanId = 0;
 
   @override
   Stream<PlatformIncomingEvent> get incomingEvents {
-    return _cachedEvents ??= _events
-        .receiveBroadcastStream()
+    return _cachedEvents ??= _nativeEvents
+        .where(
+          (dynamic raw) =>
+              raw is! Map || raw['type'] != 'scan_folder_completed',
+        )
         .map((dynamic raw) {
           if (raw is! Map) {
             return const ShortcutIncomingEvent('');
@@ -167,6 +172,7 @@ class WetarPlatformChannel
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async {
     if (folders.isEmpty) {
       return const FolderScanResult(
@@ -175,13 +181,38 @@ class WetarPlatformChannel
         changedTracks: <ScannedTrackDto>[],
       );
     }
-    final raw = await _method.invokeMapMethod<String, dynamic>(
-      'scanSelectedFolders',
-      <String, Object?>{
-        'folders': folders.map((f) => f.toMap()).toList(),
-        'existingModified': existingModifiedByStableKey,
-      },
-    );
+    final scanId = _nextScanId++;
+    final progressSubscription = onFolderCompleted == null
+        ? null
+        : _nativeEvents.listen(
+            (dynamic event) {
+              if (event is Map &&
+                  event['type'] == 'scan_folder_completed' &&
+                  event['scanId'] == scanId &&
+                  event['folderId'] is int) {
+                onFolderCompleted(event['folderId'] as int);
+              }
+            },
+            onError: (Object error) {
+              AppLogger.warn(
+                'PlatformChannel',
+                'Scan progress unavailable: $error',
+              );
+            },
+          );
+    final Map<String, dynamic>? raw;
+    try {
+      raw = await _method.invokeMapMethod<String, dynamic>(
+        'scanSelectedFolders',
+        <String, Object?>{
+          'scanId': scanId,
+          'folders': folders.map((f) => f.toMap()).toList(),
+          'existingModified': existingModifiedByStableKey,
+        },
+      );
+    } finally {
+      await progressSubscription?.cancel();
+    }
     if (raw == null) {
       return const FolderScanResult(
         availableFolderIds: <int>{},

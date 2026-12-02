@@ -309,8 +309,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String foldersScanProgress(String folder, int processed, int total) {
-    return 'Scanning $folder: $processed/$total';
+    return 'Scanned $processed of $total folders · $folder';
   }
+
+  @override
+  String get foldersScanning => 'Scanning music folders…';
+
+  @override
+  String get foldersSavingScan => 'Updating your library…';
 
   @override
   String get foldersScanCancelled => 'Scan cancelled';

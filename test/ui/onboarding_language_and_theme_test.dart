@@ -299,6 +299,7 @@ class _FakePlatform
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async {
     if (scanCompleter != null) {
       return scanCompleter!.future;

@@ -10,6 +10,7 @@ import 'package:wetar/features/personalization/domain/appearance_settings.dart';
 import 'package:wetar/features/personalization/presentation/bloc/personalization_cubit.dart';
 import 'package:wetar/features/personalization/presentation/theme/wetar_tokens.dart';
 import 'package:wetar/features/settings/presentation/bloc/settings_cubit.dart';
+import 'package:wetar/features/music_folders/presentation/widgets/scan_progress_label.dart';
 import 'package:wetar/l10n/app_localizations.dart';
 
 /// 3-step skippable onboarding featuring live Arabic/English language selection,
@@ -518,11 +519,7 @@ class _PermissionAndFoldersStep extends StatelessWidget {
                       children: <Widget>[
                         if (state.scanProgress.isScanning)
                           Text(
-                            l10n.foldersScanProgress(
-                              state.scanProgress.currentFolderName,
-                              state.scanProgress.processedCount,
-                              state.scanProgress.totalCount,
-                            ),
+                            state.scanProgress.localizedLabel(l10n),
                             style: textTheme.bodySmall,
                           ),
                         if (state.scanProgress.isScanning)

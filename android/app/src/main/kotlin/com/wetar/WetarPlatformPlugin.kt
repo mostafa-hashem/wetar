@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -17,9 +18,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Log
 import android.util.Size
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -187,7 +191,14 @@ class WetarPlatformPlugin(
                 val args = call.arguments as? Map<String, Any?> ?: emptyMap()
                 executor.execute {
                     try {
-                        val scanned = scanFolders(args)
+                        val scanId = args["scanId"]
+                        val scanned = scanFolders(args) { folderId ->
+                            mainHandler.post {
+                                eventSink?.success(
+                                    mapOf("type" to "scan_folder_completed", "scanId" to scanId, "folderId" to folderId),
+                                )
+                            }
+                        }
                         mainHandler.post { result.success(scanned) }
                     } catch (t: Throwable) {
                         mainHandler.post { result.error("SCAN_FAILED", t.message ?: t.javaClass.simpleName, null) }
@@ -357,11 +368,9 @@ class WetarPlatformPlugin(
         val folders = linkedMapOf<String, MutableFolderAgg>()
         val seenPaths = HashSet<String>()
 
-        fun addCandidate(path: String, mime: String?) {
+        fun addCandidate(path: String, mime: String?, file: File = File(path)) {
             val normalized = normalizePath(path)
-            if (!seenPaths.add(normalized)) return
-            if (!isSupportedAudioFile(normalized, mime)) return
-            val file = File(normalized)
+            if (!seenPaths.add(normalized) || !isSupportedAudioFile(normalized, mime)) return
             if (!file.isFile) return
             val parent = file.parentFile ?: return
             val parentPath = normalizePath(parent.absolutePath)
@@ -432,8 +441,8 @@ class WetarPlatformPlugin(
         for (folderPath in discoveredFolderPaths) {
             val children = File(folderPath).listFiles() ?: continue
             for (child in children) {
-                if (!child.isFile || child.name.startsWith(".")) continue
-                addCandidate(child.absolutePath, null)
+                if (child.name.startsWith(".")) continue
+                addCandidate(child.absolutePath, null, child)
             }
         }
 
@@ -450,7 +459,7 @@ class WetarPlatformPlugin(
             }
     }
 
-    private fun scanFolders(args: Map<String, Any?>): Map<String, Any?> {
+    private fun scanFolders(args: Map<String, Any?>, onFolderCompleted: (Int) -> Unit): Map<String, Any?> {
         @Suppress("UNCHECKED_CAST")
         val foldersArg = args["folders"] as? List<Map<String, Any?>> ?: emptyList()
 
@@ -484,7 +493,7 @@ class WetarPlatformPlugin(
 
         val availableFolderIds = mutableSetOf<Int>()
         for (rule in mediaStoreFolders) {
-            if (File(rule.rootPath).exists()) {
+            if (File(rule.rootPath).isDirectory) {
                 availableFolderIds.add(rule.id)
             }
         }
@@ -492,7 +501,7 @@ class WetarPlatformPlugin(
         val discoveredTracks = mutableListOf<Map<String, Any?>>()
         val activeKeys = mutableListOf<String>()
         val seenPaths = HashSet<String>()
-        val probeBudget = ProbeBudget(deadlineNs = System.nanoTime() + 2_500_000_000L)
+        val probeBudget = ProbeBudget()
 
         if (mediaStoreFolders.isNotEmpty()) {
             queryMediaStoreAudioInto(
@@ -519,36 +528,36 @@ class WetarPlatformPlugin(
             val visitedCanonicalDirs = HashSet<String>()
             for (rule in mediaStoreFolders) {
                 val rootDir = File(rule.rootPath)
-                if (!rootDir.exists() || !rootDir.isDirectory) continue
-                walkLocalFolder(
-                    rootDir = rootDir,
-                    rule = rule,
-                    allRules = mediaStoreFolders,
-                    visitedCanonicalDirs = visitedCanonicalDirs,
-                    seenPaths = seenPaths,
-                    existingByPath = existingByPath,
-                    activeKeys = activeKeys,
-                    outTracks = discoveredTracks,
-                    probeBudget = probeBudget,
-                )
+                if (rule.id in availableFolderIds) {
+                    walkLocalFolder(
+                        rootDir = rootDir,
+                        rule = rule,
+                        allRules = mediaStoreFolders,
+                        visitedCanonicalDirs = visitedCanonicalDirs,
+                        seenPaths = seenPaths,
+                        existingByPath = existingByPath,
+                        activeKeys = activeKeys,
+                        outTracks = discoveredTracks,
+                        probeBudget = probeBudget,
+                    )
+                }
+                onFolderCompleted(rule.id)
             }
         }
 
         for (rule in safFolders) {
-            val treeUri = Uri.parse(rule.rootPath)
-            val rootDoc = DocumentFile.fromTreeUri(activity, treeUri)
-            if (rootDoc == null || !rootDoc.exists() || !rootDoc.canRead()) {
-                continue
+            val safKeys = mutableListOf<String>()
+            val safTracks = mutableListOf<Map<String, Any?>>()
+            try {
+                walkSafTree(rule, existingByPath, safKeys, safTracks)
+                availableFolderIds.add(rule.id)
+                activeKeys.addAll(safKeys)
+                discoveredTracks.addAll(safTracks)
+            } catch (e: Exception) {
+                // A failed provider listing is not evidence that existing tracks were deleted.
+                Log.w("WetarScan", "Could not read a selected document tree", e)
             }
-            availableFolderIds.add(rule.id)
-            walkSafTree(
-                doc = rootDoc,
-                rule = rule,
-                relativeSubPath = "",
-                existingByPath = existingByPath,
-                activeKeys = activeKeys,
-                outTracks = discoveredTracks,
-            )
+            onFolderCompleted(rule.id)
         }
 
         return mapOf(
@@ -556,6 +565,30 @@ class WetarPlatformPlugin(
             "activeStableKeys" to activeKeys,
             "tracks" to discoveredTracks,
         )
+    }
+
+    private fun querySelectedMedia(
+        uri: Uri,
+        projection: Array<String>,
+        rules: List<FolderRule>,
+        mediaSelection: String? = null,
+        read: (Cursor) -> Unit,
+    ) {
+        val dataColumn = MediaStore.MediaColumns.DATA
+        for (batch in rules.chunked(64)) {
+            // Bound by the slash after each root, so Music cannot include MusicBackup.
+            // Range arguments also keep %, _ and other filename characters literal.
+            val paths = batch.joinToString(" OR ") { "($dataColumn >= ? AND $dataColumn < ?)" }
+            val args = batch.flatMap { rule ->
+                val root = rule.rootPath.trimEnd('/')
+                listOf("$root/", "${root}0")
+            }.toTypedArray()
+            val selection = if (mediaSelection == null) paths else "($mediaSelection) AND ($paths)"
+            val cursor = checkNotNull(
+                activity.contentResolver.query(uri, projection, selection, args, null),
+            ) { "MediaStore returned no cursor" }
+            cursor.use(read)
+        }
     }
 
     private fun queryMediaStoreAudioInto(
@@ -589,16 +622,14 @@ class WetarPlatformPlugin(
             }
         }.toTypedArray()
 
-        activity.contentResolver.query(
+        querySelectedMedia(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             projection,
-            null,
-            null,
-            null,
-        )?.use { cursor ->
+            mediaStoreFolders,
+        ) { cursor ->
             val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
             val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
-            if (idCol < 0 || dataCol < 0) return
+            check(idCol >= 0 && dataCol >= 0)
             val titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
             val artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
             val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
@@ -623,16 +654,16 @@ class WetarPlatformPlugin(
             while (cursor.moveToNext()) {
                 val filePath = cursor.getString(dataCol) ?: continue
                 val normalizedFile = normalizePath(filePath)
+                if (normalizedFile in seenPaths) continue
                 val rawMime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
                 if (!isSupportedAudioFile(normalizedFile, rawMime)) continue
                 val localFile = File(normalizedFile)
-                if (!localFile.isFile) continue
-
                 val parentFolder = normalizePath(localFile.parent ?: continue)
                 val matchedRule = matchBestFolderRule(parentFolder, mediaStoreFolders) ?: continue
+                if (!localFile.isFile) continue
                 availableFolderIds.add(matchedRule.id)
 
-                if (!seenPaths.add(normalizedFile)) continue
+                seenPaths.add(normalizedFile)
                 val modifiedSec = if (modifiedCol >= 0) cursor.getLong(modifiedCol) else 0L
                 val prevModified = existingByPath[normalizedFile]?.toLong()
                 if (prevModified != null && prevModified == modifiedSec) {
@@ -744,15 +775,14 @@ class WetarPlatformPlugin(
             "OR ${MediaStore.Files.FileColumns.MIME_TYPE} LIKE 'audio/%' " +
             "OR ${MediaStore.Files.FileColumns.MIME_TYPE} IN ('application/ogg', 'application/flac', 'application/x-flac', 'application/opus')"
         try {
-            activity.contentResolver.query(
+            querySelectedMedia(
                 MediaStore.Files.getContentUri("external"),
                 projection,
+                mediaStoreFolders,
                 selection,
-                null,
-                null,
-            )?.use { cursor ->
+            ) { cursor ->
                 val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
-                if (dataCol < 0) return
+                check(dataCol >= 0)
                 val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
                 val titleCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.TITLE)
                 val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
@@ -766,16 +796,16 @@ class WetarPlatformPlugin(
                 while (cursor.moveToNext()) {
                     val filePath = cursor.getString(dataCol) ?: continue
                     val normalizedFile = normalizePath(filePath)
+                    if (normalizedFile in seenPaths) continue
                     val rawMime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
                     if (!isSupportedAudioFile(normalizedFile, rawMime)) continue
                     val localFile = File(normalizedFile)
-                    if (!localFile.isFile) continue
-
                     val parentFolder = normalizePath(localFile.parent ?: continue)
                     val matchedRule = matchBestFolderRule(parentFolder, mediaStoreFolders) ?: continue
+                    if (!localFile.isFile) continue
                     availableFolderIds.add(matchedRule.id)
 
-                    if (!seenPaths.add(normalizedFile)) continue
+                    seenPaths.add(normalizedFile)
                     val modifiedSec = if (modifiedCol >= 0) cursor.getLong(modifiedCol) else (localFile.lastModified() / 1000L)
                     val prevModified = existingByPath[normalizedFile]?.toLong()
                     if (prevModified != null && prevModified == modifiedSec) {
@@ -869,12 +899,13 @@ class WetarPlatformPlugin(
             }
 
             val children = dir.listFiles() ?: continue
+            val bestRule = matchBestFolderRule(parentFolder, allRules)
             for (child in children) {
                 val name = child.name
                 if (name.startsWith(".")) continue
-                if (child.isDirectory) {
-                    if (!rule.includeSubfolders || depth >= MAX_WALK_DEPTH) continue
-                    val childPath = normalizePath(child.absolutePath)
+                val childPath = child.absolutePath
+                if (childPath in seenPaths) continue
+                if (rule.includeSubfolders && depth < MAX_WALK_DEPTH && child.isDirectory) {
                     if (childPath.contains("/Android/data/") || childPath.endsWith("/Android/data") ||
                         childPath.contains("/Android/obb/") || childPath.endsWith("/Android/obb")
                     ) {
@@ -885,11 +916,9 @@ class WetarPlatformPlugin(
                     }
                     if (isExcluded) continue
                     stack.addLast(child to (depth + 1))
-                } else if (child.isFile) {
-                    val normalizedFile = normalizePath(child.absolutePath)
-                    if (!isSupportedAudioFile(name, null)) continue
-                    val bestRule = matchBestFolderRule(parentFolder, allRules) ?: continue
-                    if (!seenPaths.add(normalizedFile)) continue
+                } else if (bestRule != null && isSupportedAudioFile(name, null) && child.isFile) {
+                    val normalizedFile = childPath
+                    seenPaths.add(normalizedFile)
 
                     val modifiedSec = child.lastModified() / 1000L
                     val prevMod = existingByPath[normalizedFile]?.toLong()
@@ -939,66 +968,91 @@ class WetarPlatformPlugin(
     }
 
     private fun walkSafTree(
-        doc: DocumentFile,
         rule: FolderRule,
-        relativeSubPath: String,
         existingByPath: Map<String, Number>,
         activeKeys: MutableList<String>,
         outTracks: MutableList<Map<String, Any?>>,
     ) {
-        val children = doc.listFiles()
-        for (child in children) {
-            val childName = child.name ?: continue
-            if (childName.startsWith(".")) continue
-            if (child.isDirectory) {
-                if (!rule.includeSubfolders) continue
-                val childRel = if (relativeSubPath.isEmpty()) childName else "$relativeSubPath/$childName"
-                if (rule.excludedSubfolders.any { it == childRel || it == child.uri.toString() }) {
-                    continue
-                }
-                walkSafTree(child, rule, childRel, existingByPath, activeKeys, outTracks)
-            } else if (child.isFile) {
-                val mime = child.type ?: ""
-                if (!isSupportedAudioFile(childName, mime)) continue
+        val treeUri = Uri.parse(rule.rootPath)
+        val directories = ArrayDeque<Pair<String, String>>()
+        directories.addLast(DocumentsContract.getTreeDocumentId(treeUri) to "")
+        val visited = HashSet<String>()
+        val projection = arrayOf(
+            Document.COLUMN_DOCUMENT_ID,
+            Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_LAST_MODIFIED,
+            Document.COLUMN_SIZE,
+        )
 
-                val docUri = child.uri.toString()
-                val modifiedSec = child.lastModified() / 1000L
-                val prevMod = existingByPath[docUri]?.toLong()
-                if (prevMod != null && prevMod == modifiedSec) {
+        while (directories.isNotEmpty()) {
+            val (parentId, parentPath) = directories.removeLast()
+            if (!visited.add(parentId)) continue
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+            val cursor = checkNotNull(activity.contentResolver.query(childrenUri, projection, null, null, null))
+            cursor.use {
+                check(!cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING))
+                check(cursor.extras.getString(DocumentsContract.EXTRA_ERROR) == null)
+                val idCol = cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
+                val modifiedCol = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+                val sizeCol = cursor.getColumnIndex(Document.COLUMN_SIZE)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameCol) ?: continue
+                    if (name.startsWith(".")) continue
+                    val mime = cursor.getString(mimeCol).orEmpty()
+                    val id = cursor.getString(idCol) ?: continue
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                    val docUri = uri.toString()
+                    if (mime == Document.MIME_TYPE_DIR) {
+                        if (!rule.includeSubfolders) continue
+                        val relativePath = if (parentPath.isEmpty()) name else "$parentPath/$name"
+                        if (relativePath !in rule.excludedSubfolders && docUri !in rule.excludedSubfolders) {
+                            directories.addLast(id to relativePath)
+                        }
+                        continue
+                    }
+                    if (!isSupportedAudioFile(name, mime)) continue
+
+                    val modifiedSec = if (modifiedCol >= 0) cursor.getLong(modifiedCol) / 1000L else 0L
+                    val prevMod = existingByPath[docUri]?.toLong()
+                    if (modifiedSec > 0 && prevMod == modifiedSec) {
+                        activeKeys.add(docUri)
+                        continue
+                    }
+
+                    val meta = readSafMetadata(uri, name)
+                    if (meta.isDisguisedVideo) continue
+
                     activeKeys.add(docUri)
-                    continue
+                    outTracks.add(
+                        mapOf(
+                            "stableKey" to docUri,
+                            "folderId" to rule.id,
+                            "uri" to docUri,
+                            "filePath" to docUri,
+                            "folderPath" to rule.rootPath,
+                            "title" to (meta.title ?: name.substringBeforeLast('.')),
+                            "artist" to meta.artist,
+                            "album" to meta.album,
+                            "albumArtist" to meta.albumArtist,
+                            "genre" to meta.genre,
+                            "year" to meta.year,
+                            "trackNumber" to meta.trackNumber,
+                            "discNumber" to 1,
+                            "durationMs" to meta.durationMs,
+                            "bitrateKbps" to meta.bitrateKbps,
+                            "sampleRateHz" to meta.sampleRateHz,
+                            "channels" to 2,
+                            "sizeBytes" to (if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L),
+                            "mimeType" to mime.ifEmpty { inferAudioMimeFromName(name) },
+                            "dateModifiedSec" to modifiedSec,
+                            "dateAddedSec" to modifiedSec,
+                            "artworkUri" to docUri,
+                        ),
+                    )
                 }
-
-                val meta = readSafMetadata(child.uri, childName)
-                if (meta.isDisguisedVideo) continue
-
-                activeKeys.add(docUri)
-                outTracks.add(
-                    mapOf(
-                        "stableKey" to docUri,
-                        "folderId" to rule.id,
-                        "uri" to docUri,
-                        "filePath" to docUri,
-                        "folderPath" to rule.rootPath,
-                        "title" to (meta.title ?: childName.substringBeforeLast('.')),
-                        "artist" to meta.artist,
-                        "album" to meta.album,
-                        "albumArtist" to meta.albumArtist,
-                        "genre" to meta.genre,
-                        "year" to meta.year,
-                        "trackNumber" to meta.trackNumber,
-                        "discNumber" to 1,
-                        "durationMs" to meta.durationMs,
-                        "bitrateKbps" to meta.bitrateKbps,
-                        "sampleRateHz" to meta.sampleRateHz,
-                        "channels" to 2,
-                        "sizeBytes" to child.length(),
-                        "mimeType" to (mime.ifEmpty { inferAudioMimeFromName(childName) }),
-                        "dateModifiedSec" to modifiedSec,
-                        "dateAddedSec" to modifiedSec,
-                        "artworkUri" to docUri,
-                    ),
-                )
             }
         }
     }
@@ -1515,14 +1569,13 @@ class WetarPlatformPlugin(
         val isDisguisedVideo: Boolean = false,
     )
 
-    private class ProbeBudget(
-        private val deadlineNs: Long,
-        private val maxCalls: Int = MAX_METADATA_PROBES_PER_SCAN,
-    ) {
+    private class ProbeBudget {
+        private var deadlineNs = 0L
         private var count = 0
 
         fun consume(): Boolean {
-            if (count >= maxCalls || System.nanoTime() > deadlineNs) return false
+            if (count == 0) deadlineNs = System.nanoTime() + 2_500_000_000L
+            if (count >= MAX_METADATA_PROBES_PER_SCAN || System.nanoTime() > deadlineNs) return false
             count += 1
             return true
         }

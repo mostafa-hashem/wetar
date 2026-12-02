@@ -114,7 +114,9 @@
   "foldersUnavailableHint": "Storage was removed or renamed. Selection and playlists remain safe until it returns.",
   "foldersCloudPendingBadge": "In iCloud",
   "foldersCloudDownloading": "Downloading from iCloud...",
-  "foldersScanProgress": "Scanning {folder}: {processed}/{total}",
+  "foldersScanProgress": "Scanned {processed} of {total} folders · {folder}",
+  "foldersScanning": "Scanning music folders…",
+  "foldersSavingScan": "Updating your library…",
   "@foldersScanProgress": {
     "placeholders": {
       "folder": {

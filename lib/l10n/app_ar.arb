@@ -114,7 +114,9 @@
   "foldersUnavailableHint": "تم نقل وحدة التخزين أو إزالتها. اختيارك وقوائم التشغيل محفوظة حتى يعود المجلد.",
   "foldersCloudPendingBadge": "على iCloud",
   "foldersCloudDownloading": "جارٍ التنزيل من iCloud...",
-  "foldersScanProgress": "جارٍ فحص {folder}: {processed}/{total}",
+  "foldersScanProgress": "تم فحص {processed} من {total} مجلدات · {folder}",
+  "foldersScanning": "جارٍ فحص مجلدات الموسيقى…",
+  "foldersSavingScan": "جارٍ تحديث مكتبتك…",
   "@foldersScanProgress": {
     "placeholders": {
       "folder": {

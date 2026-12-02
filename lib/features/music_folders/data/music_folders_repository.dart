@@ -31,12 +31,16 @@ class MusicFoldersRepository {
       StreamController<void>.broadcast();
   bool _cancelRequested = false;
   Future<void> _scanChainTail = Future<void>.value();
+  final Set<int> _pendingFolderIds = <int>{};
+  Future<void>? _pendingScan;
+  Future<void>? _initialAudioCleanup;
 
   Stream<ScanProgress> get scanProgressStream => _scanController.stream;
   Stream<void> get scopeChanges => _scopeChanges.stream;
 
   void cancelCurrentScan() {
     _cancelRequested = true;
+    _pendingFolderIds.clear();
     _reportScanProgress(const ScanProgress.idle());
   }
 
@@ -119,6 +123,10 @@ class MusicFoldersRepository {
     ];
 
     final affectedIds = <int>{
+      for (final folder in existing)
+        if (desiredPaths.contains(folder.rootPath) &&
+            (folder.lastScannedAt == 0 || !folder.isAvailable))
+          folder.id,
       ..._overlappingFolderIds(
         existing,
         existing.where((folder) => idsToRemove.contains(folder.id)),
@@ -358,7 +366,6 @@ class MusicFoldersRepository {
   Future<void> reconcileAllSelectedFolders({
     bool includeMediaStore = true,
   }) async {
-    await purgeNonAudioTracks();
     if (!includeMediaStore) {
       await (_db.update(_db.selectedFolders)..where(
             (row) => row.sourceKind.equals('mediastore') & row.isAvailable,
@@ -373,6 +380,7 @@ class MusicFoldersRepository {
             ))
             .get();
     if (folders.isEmpty) {
+      await _ensureInitialAudioCleanup();
       _notifyScopeChanged();
       return;
     }
@@ -395,51 +403,71 @@ class MusicFoldersRepository {
   /// Scans ONLY the specified folder IDs, comparing modification times to minimize I/O.
   Future<void> scanFoldersByIds(List<int> folderIds) {
     if (folderIds.isEmpty) return Future<void>.value();
-    final next = _scanChainTail
-        .catchError((_) {})
-        .then((_) => _runScanFoldersByIds(folderIds));
+    _pendingFolderIds.addAll(folderIds);
+    final pending = _pendingScan;
+    if (pending != null) return pending;
+    final next = _scanChainTail.catchError((_) {}).then((_) {
+      final ids = _pendingFolderIds.toList();
+      _pendingFolderIds.clear();
+      _pendingScan = null;
+      return _runScanFoldersByIds(ids);
+    });
+    _pendingScan = next;
     _scanChainTail = next;
     return next;
   }
 
+  Future<void> _ensureInitialAudioCleanup() =>
+      _initialAudioCleanup ??= purgeNonAudioTracks().catchError((Object error) {
+        _initialAudioCleanup = null;
+        throw error;
+      });
+
   Future<void> _runScanFoldersByIds(List<int> folderIds) async {
     if (folderIds.isEmpty || _scanController.isClosed) return;
     _cancelRequested = false;
-    await purgeNonAudioTracks();
-    final targetRows = await (_db.select(
-      _db.selectedFolders,
-    )..where((t) => t.id.isIn(folderIds))).get();
-    if (targetRows.isEmpty) return;
-
+    _reportScanProgress(const ScanProgress(isScanning: true));
     try {
-      _reportScanProgress(
-        ScanProgress(
-          isScanning: true,
-          currentFolderName: targetRows.first.displayName,
-          processedCount: 0,
-          totalCount: targetRows.length,
-        ),
-      );
+      await _ensureInitialAudioCleanup();
+      final targetRows = await (_db.select(
+        _db.selectedFolders,
+      )..where((t) => t.id.isIn(folderIds))).get();
+      if (_cancelRequested || targetRows.isEmpty) return;
 
-      final existingTrackRows = await (_db.select(
-        _db.tracks,
-      )..where((t) => t.folderId.isIn(folderIds))).get();
-      final existingModifiedMap = <String, int>{
-        for (final t in existingTrackRows)
-          if (t.durationMs > 0 && !t.isCloudPending)
-            t.stableKey: t.dateModifiedSec,
-      };
-      final existingSignatures = existingTrackRows
-          .map(
-            (t) => ExistingTrackSignature(
-              stableKey: t.stableKey,
-              folderId: t.folderId,
-              dateModifiedSec: t.dateModifiedSec,
-              sizeBytes: t.sizeBytes,
-              durationMs: t.durationMs,
-            ),
-          )
-          .toList();
+      final tracks = _db.tracks;
+      final existingTrackRows =
+          await (_db.selectOnly(tracks)
+                ..addColumns([
+                  tracks.stableKey,
+                  tracks.folderId,
+                  tracks.dateModifiedSec,
+                  tracks.sizeBytes,
+                  tracks.durationMs,
+                  tracks.isCloudPending,
+                ])
+                ..where(tracks.folderId.isIn(targetRows.map((row) => row.id))))
+              .get();
+      if (_cancelRequested) return;
+
+      final existingModifiedMap = <String, int>{};
+      final existingSignatures = <ExistingTrackSignature>[];
+      for (final row in existingTrackRows) {
+        final key = row.read(tracks.stableKey)!;
+        final modified = row.read(tracks.dateModifiedSec)!;
+        final duration = row.read(tracks.durationMs)!;
+        if (duration > 0 && !row.read(tracks.isCloudPending)!) {
+          existingModifiedMap[key] = modified;
+        }
+        existingSignatures.add(
+          ExistingTrackSignature(
+            stableKey: key,
+            folderId: row.read(tracks.folderId)!,
+            dateModifiedSec: modified,
+            sizeBytes: row.read(tracks.sizeBytes)!,
+            durationMs: duration,
+          ),
+        );
+      }
 
       final requests = targetRows
           .map(
@@ -456,9 +484,27 @@ class MusicFoldersRepository {
           )
           .toList();
 
+      final folderNames = {
+        for (final row in targetRows) row.id: row.displayName,
+      };
+      final completedFolders = <int>{};
       final result = await _librarySource.scanSelectedFolders(
         folders: requests,
         existingModifiedByStableKey: existingModifiedMap,
+        onFolderCompleted: (id) {
+          final name = folderNames[id];
+          if (_cancelRequested || name == null || !completedFolders.add(id)) {
+            return;
+          }
+          _reportScanProgress(
+            ScanProgress(
+              isScanning: true,
+              currentFolderName: name,
+              processedCount: completedFolders.length,
+              totalCount: targetRows.length,
+            ),
+          );
+        },
       );
 
       if (_cancelRequested) {
@@ -466,6 +512,7 @@ class MusicFoldersRepository {
         return;
       }
 
+      _reportScanProgress(const ScanProgress(isScanning: true, isSaving: true));
       await _db.transaction(() async {
         if (_cancelRequested) return;
         final currentRows = {
@@ -482,18 +529,21 @@ class MusicFoldersRepository {
         }).toList();
         final now = DateTime.now().millisecondsSinceEpoch;
         final availableFolderIds = <int>{};
-        for (final folder in activeTargets) {
-          final isAvailable = result.availableFolderIds.contains(folder.id);
-          if (isAvailable) availableFolderIds.add(folder.id);
-          await (_db.update(
-            _db.selectedFolders,
-          )..where((row) => row.id.equals(folder.id))).write(
-            SelectedFoldersCompanion(
-              isAvailable: Value(isAvailable),
-              lastScannedAt: isAvailable ? Value(now) : const Value.absent(),
-            ),
-          );
-        }
+        await _db.batch((batch) {
+          for (final folder in activeTargets) {
+            final isAvailable = result.availableFolderIds.contains(folder.id);
+            if (isAvailable) availableFolderIds.add(folder.id);
+            if (!isAvailable && !currentRows[folder.id]!.isAvailable) continue;
+            batch.update(
+              _db.selectedFolders,
+              SelectedFoldersCompanion(
+                isAvailable: Value(isAvailable),
+                lastScannedAt: isAvailable ? Value(now) : const Value.absent(),
+              ),
+              where: (row) => row.id.equals(folder.id),
+            );
+          }
+        });
         final diff = ScanDiffEngine.compute(
           scannedFolderIds: availableFolderIds,
           existing: existingSignatures,
@@ -563,24 +613,16 @@ class MusicFoldersRepository {
                 );
               }
             });
-            _reportScanProgress(
-              ScanProgress(
-                isScanning: true,
-                currentFolderName: targetRows.first.displayName,
-                processedCount: (i + chunk.length).clamp(
-                  0,
-                  diff.tracksToUpsert.length,
-                ),
-                totalCount: diff.tracksToUpsert.length,
-              ),
-            );
           }
         }
+        if (_cancelRequested) throw const _ScanCancelled();
         AppLogger.info(
           'MusicFolders',
           'Scanned ${activeTargets.length} folder(s): upserted=${diff.tracksToUpsert.length}, deleted=${diff.staleStableKeysToDelete.length}',
         );
       });
+    } on _ScanCancelled {
+      AppLogger.info('MusicFolders', 'Incremental scan cancelled by user');
     } catch (e, st) {
       AppLogger.error(
         'MusicFolders',
@@ -610,4 +652,8 @@ class MusicFoldersRepository {
     await _scanController.close();
     await _scopeChanges.close();
   }
+}
+
+class _ScanCancelled implements Exception {
+  const _ScanCancelled();
 }

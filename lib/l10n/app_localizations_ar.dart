@@ -316,8 +316,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String foldersScanProgress(String folder, int processed, int total) {
-    return 'جارٍ فحص $folder: $processed/$total';
+    return 'تم فحص $processed من $total مجلدات · $folder';
   }
+
+  @override
+  String get foldersScanning => 'جارٍ فحص مجلدات الموسيقى…';
+
+  @override
+  String get foldersSavingScan => 'جارٍ تحديث مكتبتك…';
 
   @override
   String get foldersScanCancelled => 'تم إيقاف الفحص';

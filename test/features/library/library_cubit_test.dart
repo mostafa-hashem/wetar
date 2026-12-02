@@ -17,6 +17,7 @@ class _SeedSource implements LibrarySource {
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async {
     return const FolderScanResult(
       availableFolderIds: <int>{1},

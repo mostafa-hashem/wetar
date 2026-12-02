@@ -23,6 +23,7 @@ import 'package:wetar/features/personalization/presentation/theme/wetar_tokens.d
 import 'package:wetar/features/player/presentation/bloc/player_cubit.dart';
 import 'package:wetar/features/playlists/presentation/screens/playlists_screen.dart';
 import 'package:wetar/features/settings/presentation/bloc/settings_cubit.dart';
+import 'package:wetar/features/music_folders/presentation/widgets/scan_progress_label.dart';
 import 'package:wetar/l10n/app_localizations.dart';
 
 /// Multi-facet folder-scoped music library supporting List & Grid views,
@@ -384,12 +385,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                     .isScanning) ...<Widget>[
                                   SizedBox(height: tokens.spacingMd),
                                   Text(
-                                    l10n.foldersScanProgress(
-                                      foldersState
-                                          .scanProgress
-                                          .currentFolderName,
-                                      foldersState.scanProgress.processedCount,
-                                      foldersState.scanProgress.totalCount,
+                                    foldersState.scanProgress.localizedLabel(
+                                      l10n,
                                     ),
                                     textAlign: TextAlign.center,
                                   ),

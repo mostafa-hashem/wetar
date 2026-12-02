@@ -18,6 +18,7 @@ import 'package:wetar/features/personalization/presentation/bloc/personalization
 import 'package:wetar/features/personalization/presentation/theme/wetar_tokens.dart';
 import 'package:wetar/features/player/presentation/bloc/player_cubit.dart';
 import 'package:wetar/features/settings/presentation/bloc/settings_cubit.dart';
+import 'package:wetar/features/music_folders/presentation/widgets/scan_progress_label.dart';
 import 'package:wetar/l10n/app_localizations.dart';
 
 /// Music Folders view with 1-tap folder playback, folder track browsing,
@@ -131,11 +132,7 @@ class _MusicFoldersSettingsScreenState
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Text(
-                                  l10n.foldersScanProgress(
-                                    state.scanProgress.currentFolderName,
-                                    state.scanProgress.processedCount,
-                                    state.scanProgress.totalCount,
-                                  ),
+                                  state.scanProgress.localizedLabel(l10n),
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                                 SizedBox(height: tokens.spacingXs),

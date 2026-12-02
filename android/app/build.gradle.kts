@@ -27,7 +27,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.wetar"
+        applicationId = "com.dandan"
         minSdk = 24
         targetSdk = 36
         versionCode = flutter.versionCode

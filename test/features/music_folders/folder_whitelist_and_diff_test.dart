@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -12,6 +13,8 @@ import 'package:wetar/features/music_folders/domain/scan_diff_engine.dart';
 class _FakeLibrarySource implements LibrarySource {
   List<ScannedTrackDto> nextTracks = <ScannedTrackDto>[];
   Set<int> availableIds = <int>{};
+  final scanRequests = <List<int>>[];
+  Future<void>? scanGate;
 
   @override
   Future<List<DiscoveredAudioFolder>> listAudioFolders() async =>
@@ -29,7 +32,13 @@ class _FakeLibrarySource implements LibrarySource {
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async {
+    scanRequests.add(folders.map((folder) => folder.id).toList());
+    for (final folder in folders) {
+      onFolderCompleted?.call(folder.id);
+    }
+    await scanGate;
     return FolderScanResult(
       availableFolderIds: availableIds,
       activeStableKeys: nextTracks.map((t) => t.stableKey).toSet(),
@@ -92,6 +101,40 @@ void main() {
     await foldersRepo.dispose();
     await db.close();
   });
+
+  test(
+    'reports folders before saving and merges scans queued during a scan',
+    () async {
+      await foldersRepo.addOrReactivateFolder(rootPath: '/a', displayName: 'A');
+      await foldersRepo.addOrReactivateFolder(rootPath: '/b', displayName: 'B');
+      fakeSource.scanRequests.clear();
+      final gate = Completer<void>();
+      fakeSource.scanGate = gate.future;
+      addTearDown(() {
+        if (!gate.isCompleted) gate.complete();
+      });
+
+      final progress = foldersRepo.scanProgressStream.firstWhere(
+        (progress) => progress.processedCount > 0,
+      );
+      final activeScan = foldersRepo.scanFoldersByIds([1]);
+      final folderProgress = await progress;
+      expect(folderProgress.currentFolderName, 'A');
+      expect(folderProgress.processedCount, 1);
+      expect(folderProgress.totalCount, 1);
+      expect(folderProgress.isSaving, isFalse);
+
+      final queuedScan = foldersRepo.scanFoldersByIds([2]);
+      final repeatedScan = foldersRepo.scanFoldersByIds([1, 2]);
+      expect(identical(queuedScan, repeatedScan), isTrue);
+      gate.complete();
+      await Future.wait([activeScan, queuedScan, repeatedScan]);
+      expect(fakeSource.scanRequests, [
+        [1],
+        [1, 2],
+      ]);
+    },
+  );
 
   test('folder-whitelist isolates tracks and preserves favorites when folder removed/restored', () async {
     fakeSource.availableIds = <int>{1};

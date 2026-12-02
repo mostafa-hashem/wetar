@@ -81,6 +81,7 @@ class MusicFoldersCubit extends Cubit<MusicFoldersState> {
 
   StreamSubscription<List<SelectedFolderEntity>>? _foldersSub;
   StreamSubscription<ScanProgress>? _scanSub;
+  Future<void>? _inFlightDiscovery;
 
   Future<void> initAndReconcile() async {
     final perms = await _systemService.checkPermissions();
@@ -105,8 +106,14 @@ class MusicFoldersCubit extends Cubit<MusicFoldersState> {
 
   Future<void> openAppPermissionSettings() => _systemService.openAppSettings();
 
-  Future<void> refreshDiscoveredFolders() async {
-    if (!_capabilities.supportsInAppFolderPicker) return;
+  Future<void> refreshDiscoveredFolders() {
+    if (!_capabilities.supportsInAppFolderPicker) return Future<void>.value();
+    return _inFlightDiscovery ??= _discoverFolders().whenComplete(() {
+      _inFlightDiscovery = null;
+    });
+  }
+
+  Future<void> _discoverFolders() async {
     emit(state.copyWith(isLoadingDiscovery: true, clearError: true));
     try {
       final list = await _repo.discoverDeviceAudioFolders();
@@ -126,7 +133,9 @@ class MusicFoldersCubit extends Cubit<MusicFoldersState> {
     if (state.discoveredFolders.isEmpty) {
       await refreshDiscoveredFolders();
     }
-    await _repo.applyFolderSelection(state.discoveredFolders);
+    if (state.discoveredFolders.isNotEmpty) {
+      await _repo.applyFolderSelection(state.discoveredFolders);
+    }
   }
 
   Future<SelectedFolderEntity?> pickSystemFolder() async {

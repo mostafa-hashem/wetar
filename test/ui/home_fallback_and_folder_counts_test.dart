@@ -46,6 +46,7 @@ class _EmptyScanFakePlatform
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async => FolderScanResult(
     availableFolderIds: folders.map((f) => f.id).toSet(),
     activeStableKeys: const <String>{},
@@ -135,6 +136,7 @@ class _ShortClipSource extends _EmptyScanFakePlatform {
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async {
     return FolderScanResult(
       availableFolderIds: folders.map((f) => f.id).toSet(),

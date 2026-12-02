@@ -44,6 +44,7 @@ class _GalleryTrackingPlatform
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   }) async => const FolderScanResult(
     availableFolderIds: <int>{},
     activeStableKeys: <String>{},

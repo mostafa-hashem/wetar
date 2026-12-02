@@ -210,6 +210,7 @@ abstract interface class LibrarySource {
   Future<FolderScanResult> scanSelectedFolders({
     required List<FolderScanRequest> folders,
     required Map<String, int> existingModifiedByStableKey,
+    void Function(int folderId)? onFolderCompleted,
   });
 
   Future<String?> loadAlbumArtThumbnail({

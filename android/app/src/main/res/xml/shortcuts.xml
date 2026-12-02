@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_shuffle_long">
         <intent
             android:action="com.wetar.SHORTCUT_SHUFFLE"
-            android:targetPackage="com.wetar"
+            android:targetPackage="com.dandan"
             android:targetClass="com.wetar.MainActivity" />
     </shortcut>
     <shortcut
@@ -19,7 +19,7 @@
         android:shortcutLongLabel="@string/shortcut_favorites_long">
         <intent
             android:action="com.wetar.SHORTCUT_FAVORITES"
-            android:targetPackage="com.wetar"
+            android:targetPackage="com.dandan"
             android:targetClass="com.wetar.MainActivity" />
     </shortcut>
     <shortcut
@@ -30,7 +30,7 @@
         android:shortcutLongLabel="@string/shortcut_car_long">
         <intent
             android:action="com.wetar.SHORTCUT_CAR_MODE"
-            android:targetPackage="com.wetar"
+            android:targetPackage="com.dandan"
             android:targetClass="com.wetar.MainActivity" />
     </shortcut>
 </shortcuts>

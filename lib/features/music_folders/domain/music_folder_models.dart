@@ -67,6 +67,7 @@ class SelectedFolderEntity extends Equatable {
 class ScanProgress extends Equatable {
   const ScanProgress({
     required this.isScanning,
+    this.isSaving = false,
     this.currentFolderName = '',
     this.processedCount = 0,
     this.totalCount = 0,
@@ -74,11 +75,13 @@ class ScanProgress extends Equatable {
 
   const ScanProgress.idle()
     : isScanning = false,
+      isSaving = false,
       currentFolderName = '',
       processedCount = 0,
       totalCount = 0;
 
   final bool isScanning;
+  final bool isSaving;
   final String currentFolderName;
   final int processedCount;
   final int totalCount;
@@ -89,6 +92,7 @@ class ScanProgress extends Equatable {
   @override
   List<Object?> get props => [
     isScanning,
+    isSaving,
     currentFolderName,
     processedCount,
     totalCount,

@@ -19,6 +19,7 @@ import 'package:wetar/features/personalization/presentation/widgets/wetar_backgr
 import 'package:wetar/features/player/presentation/bloc/player_cubit.dart';
 import 'package:wetar/features/playlists/presentation/bloc/playlists_cubit.dart';
 import 'package:wetar/features/settings/presentation/bloc/settings_cubit.dart';
+import 'package:wetar/features/music_folders/presentation/widgets/scan_progress_label.dart';
 import 'package:wetar/l10n/app_localizations.dart';
 
 /// Smart Home screen composed of reorderable & hideable user blocks.
@@ -807,15 +808,9 @@ class _HomeFallbackState extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  const CircularProgressIndicator(),
-                  SizedBox(height: tokens.spacingMd),
                   if (foldersState.scanProgress.isScanning) ...<Widget>[
                     Text(
-                      l10n.foldersScanProgress(
-                        foldersState.scanProgress.currentFolderName,
-                        foldersState.scanProgress.processedCount,
-                        foldersState.scanProgress.totalCount,
-                      ),
+                      foldersState.scanProgress.localizedLabel(l10n),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
@@ -824,6 +819,8 @@ class _HomeFallbackState extends StatelessWidget {
                       value: foldersState.scanProgress.fraction,
                     ),
                   ],
+                  if (!foldersState.scanProgress.isScanning)
+                    const CircularProgressIndicator(),
                 ],
               ),
             ),
