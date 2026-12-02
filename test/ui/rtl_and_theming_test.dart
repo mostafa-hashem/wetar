@@ -67,18 +67,18 @@ void main() {
       }
 
       await pumpLocaleAndTheme('ar', WetarThemeMode.amoled, 'Cairo');
-      expect(find.text('وتر'), findsOneWidget);
+      expect(find.text('Dandan'), findsOneWidget);
       expect(find.text('amoled'), findsOneWidget);
       expect(
-        Directionality.of(tester.element(find.text('وتر'))),
+        Directionality.of(tester.element(find.text('Dandan'))),
         TextDirection.rtl,
       );
 
       await pumpLocaleAndTheme('en', WetarThemeMode.light, 'Almarai');
-      expect(find.text('Wetar'), findsOneWidget);
+      expect(find.text('Dandan'), findsOneWidget);
       expect(find.text('normal'), findsOneWidget);
       expect(
-        Directionality.of(tester.element(find.text('Wetar'))),
+        Directionality.of(tester.element(find.text('Dandan'))),
         TextDirection.ltr,
       );
     },

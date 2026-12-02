@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
-        android:label="Wetar"
+        android:label="Dandan"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 

@@ -110,7 +110,7 @@ void showShareTrackCardSheet(BuildContext context, WetarTrack track) {
                     await cache.init();
                     final outPath = p.join(
                       cache.exportsDir.path,
-                      'wetar_card_${DateTime.now().millisecondsSinceEpoch}.png',
+                      'dandan_card_${DateTime.now().millisecondsSinceEpoch}.png',
                     );
                     await File(outPath)
                         .writeAsBytes(data.buffer.asUint8List(), flush: true);

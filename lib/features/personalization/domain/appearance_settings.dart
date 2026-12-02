@@ -107,7 +107,8 @@ class WetarLookPreset extends Equatable {
     try {
       final decoded = jsonDecode(rawJson);
       if (decoded is! Map<String, dynamic>) return null;
-      if (decoded['format'] != 'wetar.look') return null;
+      final format = decoded['format'];
+      if (format != 'wetar.look' && format != 'dandan.look') return null;
       final settingsMap = decoded['settings'];
       if (settingsMap is! Map<String, dynamic>) return null;
       final parsed = AppearanceSettingsMigration.fromJsonSafe(settingsMap);

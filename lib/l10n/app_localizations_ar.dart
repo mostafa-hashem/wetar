@@ -10,7 +10,7 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
-  String get appName => 'وتر';
+  String get appName => 'Dandan';
 
   @override
   String get appTagline => 'صوت نقي بدون إنترنت، على ذوقك';
@@ -181,7 +181,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get actionClearFilters => 'مسح الفلاتر';
 
   @override
-  String get onboardingWelcomeTitle => 'أهلاً بك في وتر';
+  String get onboardingWelcomeTitle => 'أهلاً بك في Dandan';
 
   @override
   String get onboardingWelcomeSubtitle =>
@@ -196,7 +196,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingPermissionBody =>
-      'يحتاج وتر صلاحية الصوت فقط لقراءة المجلدات التي تحددها. لن يظهر أي ملف خارجها، ولن يحذف التطبيق أو يعدل ملفاتك أبداً.';
+      'يحتاج Dandan صلاحية الصوت فقط لقراءة المجلدات التي تحددها. لن يظهر أي ملف خارجها، ولن يحذف التطبيق أو يعدل ملفاتك أبداً.';
 
   @override
   String get onboardingGrantPermission => 'السماح بالوصول للصوت';
@@ -246,7 +246,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get foldersEmptySubtitle =>
-      'اختر المجلدات التي تضع فيها صوتياتك، ولن يتدخل وتر في أي مجلد آخر.';
+      'اختر المجلدات التي تضع فيها صوتياتك، ولن يتدخل Dandan في أي مجلد آخر.';
 
   @override
   String get foldersChooseCta => 'اختر مجلدات الموسيقى';
@@ -337,7 +337,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get permissionDeniedBody =>
-      'بدون هذه الصلاحية لا يمكن لـ وتر قراءة أو تشغيل الملفات من مجلداتك.';
+      'بدون هذه الصلاحية لا يمكن لـ Dandan قراءة أو تشغيل الملفات من مجلداتك.';
 
   @override
   String get permissionOpenSettings => 'فتح إعدادات النظام';
@@ -741,7 +741,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'حفظ الإعدادات، ملخص الاستماع، الكاش، السجل';
 
   @override
-  String get settingsAbout => 'عن وتر';
+  String get settingsAbout => 'عن Dandan';
 
   @override
   String get settingsAdvanced => 'خيارات متقدمة';
@@ -1034,10 +1034,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get personalizationSaveLook => 'حفظ المظهر الحالي';
 
   @override
-  String get personalizationImportLook => 'استيراد مظهر .wetarlook';
+  String get personalizationImportLook => 'استيراد مظهر .dandanlook';
 
   @override
-  String get personalizationExportLook => 'تصدير .wetarlook';
+  String get personalizationExportLook => 'تصدير .dandanlook';
 
   @override
   String get personalizationLookInvalid => 'ملف المظهر غير صالح أو تالف';
@@ -1050,7 +1050,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get personalizationResetAllBody =>
-      'سيعيد ذلك ألوان وخطوط وتخطيط وإيماءات وتر إلى الإعداد الافتراضي.';
+      'سيعيد ذلك ألوان وخطوط وتخطيط وإيماءات Dandan إلى الإعداد الافتراضي.';
 
   @override
   String playbackMinDuration(int seconds) {
@@ -1128,7 +1128,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get backupInvalid => 'ملف النسخة الاحتياطية غير صالح';
 
   @override
-  String get statsTitle => 'ملخص استماعك (Wetar Wrapped)';
+  String get statsTitle => 'ملخص استماعك (Dandan Wrapped)';
 
   @override
   String get statsTotalTime => 'إجمالي وقت الاستماع';
@@ -1192,7 +1192,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get batteryGuideBody =>
-      'بعض الأجهزة تغلق التطبيقات في الخلفية لتوفير الطاقة. اختر وضع غير مقيد لـ وتر إذا توقف الصوت عند إطفاء الشاشة.';
+      'بعض الأجهزة تغلق التطبيقات في الخلفية لتوفير الطاقة. اختر وضع غير مقيد لـ Dandan إذا توقف الصوت عند إطفاء الشاشة.';
 
   @override
   String get batteryGuideAction => 'فتح إعدادات البطارية';

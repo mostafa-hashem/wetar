@@ -97,7 +97,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Default locale is Arabic ('ar') and Dark mode.
-      expect(find.text('أهلاً بك في وتر'), findsOneWidget);
+      expect(find.text('أهلاً بك في Dandan'), findsOneWidget);
 
       // Tap Light theme card.
       await tester.tap(find.text('فاتح'));
@@ -111,7 +111,7 @@ void main() {
       await tester.tap(find.text('English'));
       await tester.pumpAndSettle();
       expect(settingsCubit.state.localeCode, 'en');
-      expect(find.text('Meet Wetar'), findsOneWidget);
+      expect(find.text('Meet Dandan'), findsOneWidget);
 
       // Tap Dark theme card in English.
       await tester.tap(find.text('Dark'));
@@ -125,7 +125,7 @@ void main() {
       await tester.tap(find.text('العربية'));
       await tester.pumpAndSettle();
       expect(settingsCubit.state.localeCode, 'ar');
-      expect(find.text('أهلاً بك في وتر'), findsOneWidget);
+      expect(find.text('أهلاً بك في Dandan'), findsOneWidget);
       expect(completed, isFalse);
       expect(tester.takeException(), isNull);
     },

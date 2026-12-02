@@ -24,7 +24,7 @@ class WetarMusicWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray,
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val title = prefs.getString("title", "Wetar") ?: "Wetar"
+        val title = prefs.getString("title", "Dandan") ?: "Dandan"
         val artist = prefs.getString("artist", "Offline Music") ?: "Offline Music"
         val artworkPath = prefs.getString("artworkPath", null)
         val isPlaying = prefs.getBoolean("isPlaying", false)
@@ -45,7 +45,7 @@ class WetarMusicWidgetProvider : AppWidgetProvider() {
             artworkPath: String?,
             isPlaying: Boolean,
         ) {
-            val safeTitle = title?.takeIf { it.isNotBlank() } ?: "Wetar"
+            val safeTitle = title?.takeIf { it.isNotBlank() } ?: "Dandan"
             val safeArtist = artist?.takeIf { it.isNotBlank() } ?: "Offline Music"
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putString("title", safeTitle)

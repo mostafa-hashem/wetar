@@ -167,7 +167,7 @@ class FileSystemLibrarySource implements LibrarySource {
       return <DiscoveredAudioFolder>[
         DiscoveredAudioFolder(
           rootPath: docsDir.path,
-          displayName: 'Wetar Documents',
+          displayName: 'Dandan Documents',
           volumeLabel: 'Files App',
           trackCount: files.length,
           sourceKind: 'documents',

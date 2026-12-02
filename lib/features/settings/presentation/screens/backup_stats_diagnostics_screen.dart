@@ -130,7 +130,7 @@ class _BackupStatsDiagnosticsScreenState
                   final jsonText = await sl<BackupService>().exportToJson();
                   final ok = await sl<FolderPickerService>().saveFile(
                     fileName:
-                        'wetar_backup_${DateTime.now().millisecondsSinceEpoch}.json',
+                        'dandan_backup_${DateTime.now().millisecondsSinceEpoch}.json',
                     mimeType: 'application/json',
                     bytes: Uint8List.fromList(utf8.encode(jsonText)),
                   );
@@ -217,7 +217,7 @@ class _BackupStatsDiagnosticsScreenState
                           await sl<FolderPickerService>().shareFiles(
                             paths: <String>[logPath],
                             mimeType: 'text/plain',
-                            subject: 'Wetar Diagnostics Log',
+                            subject: 'Dandan Diagnostics Log',
                           );
                         }
                       },

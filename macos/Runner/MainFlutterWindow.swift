@@ -15,7 +15,7 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
     self.setFrame(windowFrame, display: true)
     self.center()
     self.minSize = NSSize(width: 840, height: 560)
-    self.title = "Wetar"
+    self.title = "Dandan"
     self.registerForDraggedTypes([.fileURL])
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -187,7 +187,7 @@ final class WetarMacPlugin: NSObject, FlutterStreamHandler {
     case "pickGalleryImage":
       pickGalleryImage(result: result)
     case "saveFile":
-      let fileName = args["fileName"] as? String ?? "wetar_export"
+      let fileName = args["fileName"] as? String ?? "dandan_export"
       let typedBytes = args["bytes"] as? FlutterStandardTypedData
       let sourcePath = args["sourcePath"] as? String
       saveFile(fileName: fileName, bytes: typedBytes?.data, sourcePath: sourcePath, result: result)

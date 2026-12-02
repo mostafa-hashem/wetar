@@ -10,7 +10,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appName => 'Wetar';
+  String get appName => 'Dandan';
 
   @override
   String get appTagline => 'Pure offline sound, tuned to you';
@@ -181,7 +181,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actionClearFilters => 'Clear filters';
 
   @override
-  String get onboardingWelcomeTitle => 'Meet Wetar';
+  String get onboardingWelcomeTitle => 'Meet Dandan';
 
   @override
   String get onboardingWelcomeSubtitle =>
@@ -195,7 +195,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPermissionBody =>
-      'Wetar asks for audio permission only to scan the music folders you pick. Nothing outside your chosen folders ever appears, and Wetar never modifies or deletes your audio files.';
+      'Dandan asks for audio permission only to scan the music folders you pick. Nothing outside your chosen folders ever appears, and Dandan never modifies or deletes your audio files.';
 
   @override
   String get onboardingGrantPermission => 'Allow audio access';
@@ -245,7 +245,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get foldersEmptySubtitle =>
-      'Pick the folders that hold your music. Wetar stays completely out of everything else.';
+      'Pick the folders that hold your music. Dandan stays completely out of everything else.';
 
   @override
   String get foldersChooseCta => 'Choose music folders';
@@ -330,7 +330,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get permissionDeniedBody =>
-      'Without permission, Wetar cannot list or play files from your music folders.';
+      'Without permission, Dandan cannot list or play files from your music folders.';
 
   @override
   String get permissionOpenSettings => 'Open system settings';
@@ -729,10 +729,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsBackupSubtitle =>
-      'JSON backup, Wetar Wrapped, cache, logs';
+      'JSON backup, Dandan Wrapped, cache, logs';
 
   @override
-  String get settingsAbout => 'About Wetar';
+  String get settingsAbout => 'About Dandan';
 
   @override
   String get settingsAdvanced => 'Advanced';
@@ -1024,14 +1024,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get personalizationSaveLook => 'Save current look';
 
   @override
-  String get personalizationImportLook => 'Import .wetarlook';
+  String get personalizationImportLook => 'Import .dandanlook';
 
   @override
-  String get personalizationExportLook => 'Export .wetarlook';
+  String get personalizationExportLook => 'Export .dandanlook';
 
   @override
   String get personalizationLookInvalid =>
-      'Invalid or corrupted .wetarlook file';
+      'Invalid or corrupted .dandanlook file';
 
   @override
   String get personalizationResetSection => 'Reset this section';
@@ -1041,7 +1041,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get personalizationResetAllBody =>
-      'This restores Wetar\'s default colors, fonts, layout, and gestures.';
+      'This restores Dandan\'s default colors, fonts, layout, and gestures.';
 
   @override
   String playbackMinDuration(int seconds) {
@@ -1119,7 +1119,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupInvalid => 'Could not validate backup file';
 
   @override
-  String get statsTitle => 'Listening Recap (Wetar Wrapped)';
+  String get statsTitle => 'Listening Recap (Dandan Wrapped)';
 
   @override
   String get statsTotalTime => 'Total listening time';
@@ -1183,7 +1183,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get batteryGuideBody =>
-      'Some Android brands aggressively stop background audio. Set Wetar to Unrestricted battery usage if playback pauses when the screen turns off.';
+      'Some Android brands aggressively stop background audio. Set Dandan to Unrestricted battery usage if playback pauses when the screen turns off.';
 
   @override
   String get batteryGuideAction => 'Open battery exemption settings';

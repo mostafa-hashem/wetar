@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:
-  /// **'Wetar'**
+  /// **'Dandan'**
   String get appName;
 
   /// No description provided for @appTagline.
@@ -443,7 +443,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingWelcomeTitle.
   ///
   /// In en, this message translates to:
-  /// **'Meet Wetar'**
+  /// **'Meet Dandan'**
   String get onboardingWelcomeTitle;
 
   /// No description provided for @onboardingWelcomeSubtitle.
@@ -467,7 +467,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPermissionBody.
   ///
   /// In en, this message translates to:
-  /// **'Wetar asks for audio permission only to scan the music folders you pick. Nothing outside your chosen folders ever appears, and Wetar never modifies or deletes your audio files.'**
+  /// **'Dandan asks for audio permission only to scan the music folders you pick. Nothing outside your chosen folders ever appears, and Dandan never modifies or deletes your audio files.'**
   String get onboardingPermissionBody;
 
   /// No description provided for @onboardingGrantPermission.
@@ -557,7 +557,7 @@ abstract class AppLocalizations {
   /// No description provided for @foldersEmptySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Pick the folders that hold your music. Wetar stays completely out of everything else.'**
+  /// **'Pick the folders that hold your music. Dandan stays completely out of everything else.'**
   String get foldersEmptySubtitle;
 
   /// No description provided for @foldersChooseCta.
@@ -671,7 +671,7 @@ abstract class AppLocalizations {
   /// No description provided for @permissionDeniedBody.
   ///
   /// In en, this message translates to:
-  /// **'Without permission, Wetar cannot list or play files from your music folders.'**
+  /// **'Without permission, Dandan cannot list or play files from your music folders.'**
   String get permissionDeniedBody;
 
   /// No description provided for @permissionOpenSettings.
@@ -1385,13 +1385,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsBackupSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'JSON backup, Wetar Wrapped, cache, logs'**
+  /// **'JSON backup, Dandan Wrapped, cache, logs'**
   String get settingsBackupSubtitle;
 
   /// No description provided for @settingsAbout.
   ///
   /// In en, this message translates to:
-  /// **'About Wetar'**
+  /// **'About Dandan'**
   String get settingsAbout;
 
   /// No description provided for @settingsAdvanced.
@@ -1967,19 +1967,19 @@ abstract class AppLocalizations {
   /// No description provided for @personalizationImportLook.
   ///
   /// In en, this message translates to:
-  /// **'Import .wetarlook'**
+  /// **'Import .dandanlook'**
   String get personalizationImportLook;
 
   /// No description provided for @personalizationExportLook.
   ///
   /// In en, this message translates to:
-  /// **'Export .wetarlook'**
+  /// **'Export .dandanlook'**
   String get personalizationExportLook;
 
   /// No description provided for @personalizationLookInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Invalid or corrupted .wetarlook file'**
+  /// **'Invalid or corrupted .dandanlook file'**
   String get personalizationLookInvalid;
 
   /// No description provided for @personalizationResetSection.
@@ -1997,7 +1997,7 @@ abstract class AppLocalizations {
   /// No description provided for @personalizationResetAllBody.
   ///
   /// In en, this message translates to:
-  /// **'This restores Wetar\'s default colors, fonts, layout, and gestures.'**
+  /// **'This restores Dandan\'s default colors, fonts, layout, and gestures.'**
   String get personalizationResetAllBody;
 
   /// No description provided for @playbackMinDuration.
@@ -2141,7 +2141,7 @@ abstract class AppLocalizations {
   /// No description provided for @statsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Listening Recap (Wetar Wrapped)'**
+  /// **'Listening Recap (Dandan Wrapped)'**
   String get statsTitle;
 
   /// No description provided for @statsTotalTime.
@@ -2249,7 +2249,7 @@ abstract class AppLocalizations {
   /// No description provided for @batteryGuideBody.
   ///
   /// In en, this message translates to:
-  /// **'Some Android brands aggressively stop background audio. Set Wetar to Unrestricted battery usage if playback pauses when the screen turns off.'**
+  /// **'Some Android brands aggressively stop background audio. Set Dandan to Unrestricted battery usage if playback pauses when the screen turns off.'**
   String get batteryGuideBody;
 
   /// No description provided for @batteryGuideAction.

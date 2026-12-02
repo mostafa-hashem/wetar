@@ -172,13 +172,13 @@ class _ListeningStatsScreenState extends State<ListeningStatsScreen> {
     await cache.init();
     final path = p.join(
       cache.exportsDir.path,
-      'wetar_wrapped_${DateTime.now().millisecondsSinceEpoch}.png',
+      'dandan_wrapped_${DateTime.now().millisecondsSinceEpoch}.png',
     );
     await File(path).writeAsBytes(data.buffer.asUint8List(), flush: true);
     await sl<FolderPickerService>().shareFiles(
       paths: <String>[path],
       mimeType: 'image/png',
-      subject: 'Wetar Wrapped',
+      subject: 'Dandan Wrapped',
     );
   }
 

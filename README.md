@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/branding/wetar_logo.svg" alt="Wetar Logo" width="108" height="108" />
+  <img src="docs/branding/dandan_logo.svg" alt="Dandan Logo" width="108" height="108" />
 </p>
 
-# Wetar
+# Dandan
 
 > **A fast, lightweight, 100% offline, deeply customizable local music player for Android, iOS, and macOS — built with Flutter.**
 
@@ -11,15 +11,15 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square)
 ![Dart](https://img.shields.io/badge/Dart-3.14-0175C2?style=flat-square)
 
-Wetar puts **your local files** and **your personal taste** first. It scans only the folders you explicitly choose, stays completely offline with zero network permissions or telemetry, and lets you customize colors, typography, player layouts, backgrounds, and gestures from one unified design engine.
+Dandan puts **your local files** and **your personal taste** first. It scans only the folders you explicitly choose, stays completely offline with zero network permissions or telemetry, and lets you customize colors, typography, player layouts, backgrounds, and gestures from one unified design engine.
 
 ---
 
 ## Core Principles
 
 1. **Strict Folder Whitelist**
-   - Only audio files inside folders you explicitly select appear anywhere in Wetar (library, search, playlists, stats, or widgets).
-   - Wetar **never modifies or deletes** your audio files. Removing a folder removes it from the active library view while preserving favorites, play counts, and playlist references safely if the folder returns.
+   - Only audio files inside folders you explicitly select appear anywhere in Dandan (library, search, playlists, stats, or widgets).
+   - Dandan **never modifies or deletes** your audio files. Removing a folder removes it from the active library view while preserving favorites, play counts, and playlist references safely if the folder returns.
 2. **100% Offline & Zero Network**
    - Android release builds strip `INTERNET`, `ACCESS_NETWORK_STATE`, and `ACCESS_WIFI_STATE`.
    - macOS release entitlements declare sandboxed user-selected file/bookmark access only (no network client/server entitlements).

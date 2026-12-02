@@ -94,7 +94,7 @@ Future<void> initServiceLocator() async {
       ),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.wetar.playback',
-        androidNotificationChannelName: 'Wetar Playback',
+        androidNotificationChannelName: 'Dandan Playback',
         androidNotificationChannelDescription:
             'Offline music playback controls',
         androidNotificationOngoing: false,

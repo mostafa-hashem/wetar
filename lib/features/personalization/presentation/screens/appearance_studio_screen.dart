@@ -214,8 +214,8 @@ class AppearanceStudioScreen extends StatelessWidget {
   ) async {
     final preset = WetarLookPreset(
       id: 'export_${DateTime.now().millisecondsSinceEpoch}',
-      nameEn: 'Wetar Look',
-      nameAr: 'مظهر وتر',
+      nameEn: 'Dandan Look',
+      nameAr: 'مظهر Dandan',
       isBuiltIn: false,
       settings: settings,
     );
@@ -224,13 +224,13 @@ class AppearanceStudioScreen extends StatelessWidget {
     await cache.init();
     final filePath = p.join(
       cache.exportsDir.path,
-      'wetar_look_${DateTime.now().millisecondsSinceEpoch}.wetarlook',
+      'dandan_look_${DateTime.now().millisecondsSinceEpoch}.dandanlook',
     );
     await File(filePath).writeAsString(jsonText, flush: true);
     await sl<FolderPickerService>().shareFiles(
       paths: <String>[filePath],
       mimeType: 'application/json',
-      subject: 'Wetar Look (.wetarlook)',
+      subject: 'Dandan Look (.dandanlook)',
     );
   }
 
