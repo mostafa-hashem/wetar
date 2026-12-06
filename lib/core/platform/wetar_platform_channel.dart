@@ -492,11 +492,42 @@ class WetarPlatformChannel
   }
 
   @override
+  Future<bool> setEqualizerEnabled(bool enabled) async {
+    if (!Platform.isMacOS) return false;
+    try {
+      return await _method.invokeMethod<bool>(
+            'setEqualizerEnabled',
+            <String, Object?>{'enabled': enabled},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> setEqualizerBandGain({
+    required int bandIndex,
+    required double gainDb,
+  }) async {
+    if (!Platform.isMacOS) return false;
+    try {
+      return await _method.invokeMethod<bool>(
+            'setEqualizerBandGain',
+            <String, Object?>{'bandIndex': bandIndex, 'gainDb': gainDb},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<bool> setBassBoost({
     required bool enabled,
     required int strength,
   }) async {
-    if (!Platform.isAndroid) return false;
+    if (!Platform.isAndroid && !Platform.isMacOS) return false;
     try {
       return await _method.invokeMethod<bool>('setBassBoost', <String, Object?>{
             'enabled': enabled,
@@ -513,11 +544,28 @@ class WetarPlatformChannel
     required bool enabled,
     required int strength,
   }) async {
-    if (!Platform.isAndroid) return false;
+    if (!Platform.isAndroid && !Platform.isMacOS) return false;
     try {
       return await _method.invokeMethod<bool>(
             'setVirtualizer',
             <String, Object?>{'enabled': enabled, 'strength': strength},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> setLoudnessGain({
+    required bool enabled,
+    required double gainDb,
+  }) async {
+    if (!Platform.isMacOS) return false;
+    try {
+      return await _method.invokeMethod<bool>(
+            'setLoudnessGain',
+            <String, Object?>{'enabled': enabled, 'gainDb': gainDb},
           ) ??
           false;
     } catch (_) {

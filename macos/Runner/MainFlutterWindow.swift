@@ -4,14 +4,42 @@ import CoreServices
 import FlutterMacOS
 import UniformTypeIdentifiers
 
+private final class SafeFlutterEngine: FlutterEngine {
+  // Work around a Flutter 3.50.1 macOS AccessibilityBridge SIGSEGV
+  // (CreateRemoveReparentedNodesUpdate / AXNode::id null deref after
+  // "Failed to update ui::AXTree, error: 0 will not be in the tree").
+  @objc(setSemanticsEnabled:)
+  func safeSetSemanticsEnabled(_ enabled: Bool) {}
+
+  @objc(onAccessibilityStatusChanged:)
+  func safeOnAccessibilityStatusChanged(_ notification: NSNotification?) {}
+}
+
+private final class SafeFlutterViewController: FlutterViewController {
+  @objc(onAccessibilityStatusChanged:)
+  func safeOnAccessibilityStatusChanged(_ enabled: Bool) {}
+
+  @objc(notifySemanticsEnabledChanged)
+  func safeNotifySemanticsEnabledChanged() {}
+
+  @objc(updateSemantics:)
+  func safeUpdateSemantics(_ update: UnsafeRawPointer?) {}
+}
+
 class MainFlutterWindow: NSWindow, NSDraggingDestination {
   override func awakeFromNib() {
-    let flutterViewController = FlutterViewController()
+    let engine = SafeFlutterEngine(name: "io.flutter", project: nil)
+    let flutterViewController = SafeFlutterViewController(
+      engine: engine,
+      nibName: nil,
+      bundle: nil
+    )
     var windowFrame = self.frame
     if windowFrame.size.width < 1040 || windowFrame.size.height < 680 {
       windowFrame.size = NSSize(width: 1120, height: 740)
     }
     self.contentViewController = flutterViewController
+    flutterViewController.view.setAccessibilityElement(false)
     self.setFrame(windowFrame, display: true)
     self.center()
     self.minSize = NSSize(width: 840, height: 560)
@@ -20,8 +48,16 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     WetarMacPlugin.shared.attach(window: self, controller: flutterViewController)
+    engine.run(withEntrypoint: nil)
 
     super.awakeFromNib()
+  }
+
+  override func accessibilityChildren() -> [Any]? {
+    guard let children = super.accessibilityChildren() else {
+      return nil
+    }
+    return children.filter { ($0 as AnyObject) !== contentView }
   }
 
   func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -77,6 +113,7 @@ final class WetarMacPlugin: NSObject, FlutterStreamHandler {
 
   func attach(window: NSWindow, controller: FlutterViewController) {
     self.window = window
+    WetarMacAudioEffects.shared.installPlayerHookIfNeeded()
     let messenger = controller.engine.binaryMessenger
 
     let mChannel = FlutterMethodChannel(
@@ -197,6 +234,30 @@ final class WetarMacPlugin: NSObject, FlutterStreamHandler {
     case "probeAudioFiles":
       let paths = args["paths"] as? [String] ?? []
       probeAudioFiles(paths: paths, result: result)
+    case "setEqualizerEnabled":
+      let enabled = args["enabled"] as? Bool ?? false
+      WetarMacAudioEffects.shared.setEqualizerEnabled(enabled)
+      result(true)
+    case "setEqualizerBandGain":
+      let bandIndex = (args["bandIndex"] as? NSNumber)?.intValue ?? -1
+      let gainDb = (args["gainDb"] as? NSNumber)?.doubleValue ?? 0.0
+      WetarMacAudioEffects.shared.setBandGain(index: bandIndex, gainDb: gainDb)
+      result(true)
+    case "setBassBoost":
+      let enabled = args["enabled"] as? Bool ?? false
+      let strength = (args["strength"] as? NSNumber)?.intValue ?? 0
+      WetarMacAudioEffects.shared.setBassBoost(enabled: enabled, strength: strength)
+      result(true)
+    case "setVirtualizer":
+      let enabled = args["enabled"] as? Bool ?? false
+      let strength = (args["strength"] as? NSNumber)?.intValue ?? 0
+      WetarMacAudioEffects.shared.setVirtualizer(enabled: enabled, strength: strength)
+      result(true)
+    case "setLoudnessGain":
+      let enabled = args["enabled"] as? Bool ?? false
+      let gainDb = (args["gainDb"] as? NSNumber)?.doubleValue ?? 0.0
+      WetarMacAudioEffects.shared.setLoudnessGain(enabled: enabled, gainDb: gainDb)
+      result(true)
     case "openAppSettings":
       if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {
         NSWorkspace.shared.open(url)

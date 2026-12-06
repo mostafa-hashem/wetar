@@ -989,6 +989,13 @@ class _FakePlatformServices
     int sessionId,
   ) async => (bassBoost: true, virtualizer: true);
   @override
+  Future<bool> setEqualizerEnabled(bool enabled) async => true;
+  @override
+  Future<bool> setEqualizerBandGain({
+    required int bandIndex,
+    required double gainDb,
+  }) async => true;
+  @override
   Future<bool> setBassBoost({
     required bool enabled,
     required int strength,
@@ -997,6 +1004,11 @@ class _FakePlatformServices
   Future<bool> setVirtualizer({
     required bool enabled,
     required int strength,
+  }) async => true;
+  @override
+  Future<bool> setLoudnessGain({
+    required bool enabled,
+    required double gainDb,
   }) async => true;
   @override
   Future<bool> setCompactMiniPlayerMode(bool compact) async => true;

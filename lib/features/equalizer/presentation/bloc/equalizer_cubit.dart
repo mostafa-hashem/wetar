@@ -124,8 +124,9 @@ class EqualizerState extends Equatable {
   ];
 }
 
-/// Coordinates AndroidEqualizer, AndroidLoudnessEnhancer, native BassBoost/Virtualizer,
-/// and Drift-persisted custom presets behind PlatformCapabilities checks.
+/// Coordinates AndroidEqualizer / AndroidLoudnessEnhancer on Android,
+/// or NativeAudioEffectsService (e.g., macOS AVAudioMix/MTAudioProcessingTap),
+/// alongside Drift-persisted custom presets behind PlatformCapabilities checks.
 class EqualizerCubit extends Cubit<EqualizerState> {
   EqualizerCubit(
     this._db,
@@ -143,6 +144,14 @@ class EqualizerCubit extends Cubit<EqualizerState> {
 
   AndroidEqualizerParameters? _params;
   StreamSubscription<List<EqualizerPreset>>? _customSub;
+
+  static const List<EqBandInfo> defaultBands = <EqBandInfo>[
+    EqBandInfo(index: 0, centerFreqHz: 60, gainDb: 0),
+    EqBandInfo(index: 1, centerFreqHz: 230, gainDb: 0),
+    EqBandInfo(index: 2, centerFreqHz: 910, gainDb: 0),
+    EqBandInfo(index: 3, centerFreqHz: 3600, gainDb: 0),
+    EqBandInfo(index: 4, centerFreqHz: 14000, gainDb: 0),
+  ];
 
   static const List<EqPresetItem> builtInPresets = <EqPresetItem>[
     EqPresetItem(
@@ -210,9 +219,29 @@ class EqualizerCubit extends Cubit<EqualizerState> {
               );
             });
 
+    if (!_capabilities.supportsNativeEqualizer) {
+      emit(
+        state.copyWith(
+          isAvailable: false,
+          presets: state.presets.isEmpty ? builtInPresets : state.presets,
+        ),
+      );
+      return;
+    }
+
     final eq = _handler.androidEqualizer;
-    if (!_capabilities.supportsNativeEqualizer || eq == null) {
-      emit(state.copyWith(isAvailable: false, presets: builtInPresets));
+    if (eq == null) {
+      emit(
+        state.copyWith(
+          isAvailable: true,
+          isEnabled: false,
+          minDb: -15.0,
+          maxDb: 15.0,
+          bands: defaultBands,
+          presets: state.presets.isEmpty ? builtInPresets : state.presets,
+        ),
+      );
+      await _nativeEffects.setEqualizerEnabled(false);
       return;
     }
 
@@ -244,14 +273,8 @@ class EqualizerCubit extends Cubit<EqualizerState> {
           isAvailable: true,
           minDb: -15.0,
           maxDb: 15.0,
-          bands: const <EqBandInfo>[
-            EqBandInfo(index: 0, centerFreqHz: 60, gainDb: 0),
-            EqBandInfo(index: 1, centerFreqHz: 230, gainDb: 0),
-            EqBandInfo(index: 2, centerFreqHz: 910, gainDb: 0),
-            EqBandInfo(index: 3, centerFreqHz: 3600, gainDb: 0),
-            EqBandInfo(index: 4, centerFreqHz: 14000, gainDb: 0),
-          ],
-          presets: builtInPresets,
+          bands: defaultBands,
+          presets: state.presets.isEmpty ? builtInPresets : state.presets,
         ),
       );
     }
@@ -259,7 +282,12 @@ class EqualizerCubit extends Cubit<EqualizerState> {
 
   Future<void> setEnabled(bool enabled) async {
     emit(state.copyWith(isEnabled: enabled));
-    await _handler.androidEqualizer?.setEnabled(enabled);
+    final eq = _handler.androidEqualizer;
+    if (eq != null) {
+      await eq.setEnabled(enabled);
+    } else {
+      await _nativeEffects.setEqualizerEnabled(enabled);
+    }
   }
 
   Future<void> setBandGain(int index, double gainDb) async {
@@ -279,6 +307,11 @@ class EqualizerCubit extends Cubit<EqualizerState> {
     final params = _params;
     if (params != null && index >= 0 && index < params.bands.length) {
       await params.bands[index].setGain(clamped);
+    } else if (_handler.androidEqualizer == null) {
+      await _nativeEffects.setEqualizerBandGain(
+        bandIndex: index,
+        gainDb: clamped,
+      );
     }
   }
 
@@ -307,6 +340,8 @@ class EqualizerCubit extends Cubit<EqualizerState> {
     if (loudness != null) {
       await loudness.setEnabled(enabled);
       await loudness.setTargetGain(clamped);
+    } else {
+      await _nativeEffects.setLoudnessGain(enabled: enabled, gainDb: clamped);
     }
   }
 

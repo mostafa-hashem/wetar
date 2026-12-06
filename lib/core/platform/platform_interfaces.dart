@@ -274,8 +274,14 @@ abstract interface class FolderPickerService {
 /// Hardware/native audio effects beyond just_audio's built-in AndroidEqualizer/Loudness.
 abstract interface class NativeAudioEffectsService {
   Future<({bool bassBoost, bool virtualizer})> attachSession(int sessionId);
+  Future<bool> setEqualizerEnabled(bool enabled);
+  Future<bool> setEqualizerBandGain({
+    required int bandIndex,
+    required double gainDb,
+  });
   Future<bool> setBassBoost({required bool enabled, required int strength});
   Future<bool> setVirtualizer({required bool enabled, required int strength});
+  Future<bool> setLoudnessGain({required bool enabled, required double gainDb});
 }
 
 /// OS permissions, battery optimization, desktop window controls, and widgets.

@@ -46,10 +46,10 @@ class PlatformCapabilities extends Equatable {
     }
     if (Platform.isMacOS) {
       return const PlatformCapabilities(
-        supportsNativeEqualizer: false,
-        supportsBassBoost: false,
-        supportsVirtualizer: false,
-        supportsLoudnessEnhancer: false,
+        supportsNativeEqualizer: true,
+        supportsBassBoost: true,
+        supportsVirtualizer: true,
+        supportsLoudnessEnhancer: true,
         supportsSkipSilence: false,
         supportsPitchControl: false,
         supportsInAppFolderPicker: false,
